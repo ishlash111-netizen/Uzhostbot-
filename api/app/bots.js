@@ -4,7 +4,9 @@ import { getEffectivePlan } from '../../lib/plans.js';
 import { deleteWebhook, getMe, setWebhook } from '../../lib/telegram.js';
 
 function getAppUrl() {
-  return String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim().replace(/\/+$/, '');
+  const raw = String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim();
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  return withScheme.replace(/\/+$/, '');
 }
 
 const BOT_TOKEN_REGEX = /^\d{6,14}:[A-Za-z0-9_-]{30,50}$/;

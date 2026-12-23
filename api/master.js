@@ -11,11 +11,28 @@ import {
 } from '../lib/telegram.js';
 
 function getAppUrl() {
-  return String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim().replace(/\/+$/, '');
+  const raw = String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim();
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  return withScheme.replace(/\/+$/, '');
+}
+
+async function checkDatabaseOk() {
+  try {
+    const supabase = getSupabase();
+    const { error } = await supabase.from('owners').select('id', { count: 'exact', head: true });
+    if (error) {
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'DB xatoligi' };
+  }
 }
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
+    const dbCheck = await checkDatabaseOk();
+    const rawAppUrl = String(process.env.APP_URL || '').trim();
     return sendJson(res, 200, {
       ok: true,
       service: 'BotHost Uz Master Webhook',
@@ -26,8 +43,11 @@ export default async function handler(req, res) {
         supabase_url: Boolean(String(process.env.SUPABASE_URL || '').trim()),
         supabase_service_role_key: Boolean(String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()),
         encryption_key: /^[0-9a-fA-F]{64}$/.test(String(process.env.ENCRYPTION_KEY || '').trim()),
-        app_url: Boolean(String(process.env.APP_URL || '').trim()),
+        app_url: Boolean(rawAppUrl),
+        app_url_valid: /^https:\/\//i.test(getAppUrl()),
+        database_ok: dbCheck.ok,
       },
+      database_error: dbCheck.ok ? null : dbCheck.error,
     });
   }
 
@@ -38,6 +58,10 @@ export default async function handler(req, res) {
   const expectedSecret = String(process.env.MASTER_WEBHOOK_SECRET || '').trim();
   const receivedSecret = String(req.headers['x-telegram-bot-api-secret-token'] || '').trim();
   if (!expectedSecret || !safeEqual(receivedSecret, expectedSecret)) {
+    console.error('Master webhook secret mismatch:', {
+      hasExpected: Boolean(expectedSecret),
+      hasReceived: Boolean(receivedSecret),
+    });
     return sendJson(res, 401, { error: "Ruxsat yo'q: secret_token mos kelmadi" });
   }
 
