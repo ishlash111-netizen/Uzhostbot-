@@ -1,0 +1,173 @@
+import Busboy from 'busboy';
+import { authenticateRequest, getAdminTgId, handleCors, sendJson } from '../../lib/auth.js';
+import { getPlanConfig } from '../../lib/plans.js';
+import { escapeHtml, sendDocumentBuffer } from '../../lib/telegram.js';
+
+export const config = {
+  api: {
+    bodyParser: false,
+  },
+};
+
+const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15 MB
+const ALLOWED_EXTENSIONS = new Set(['.py', '.js', '.zip', '.txt', '.json']);
+
+function getExtension(fileName) {
+  const idx = String(fileName || '').lastIndexOf('.');
+  if (idx === -1) return '';
+  return fileName.slice(idx).toLowerCase();
+}
+
+function formatFileSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function parseMultipart(req) {
+  return new Promise((resolve, reject) => {
+    const busboy = Busboy({
+      headers: req.headers,
+      limits: {
+        fileSize: MAX_FILE_SIZE,
+        files: 1,
+        fields: 5,
+        fieldSize: 4000,
+      },
+    });
+
+    let note = '';
+    let fileBuffer = null;
+    let fileName = '';
+    let mimeType = 'application/octet-stream';
+    let truncated = false;
+
+    busboy.on('field', (name, value) => {
+      if (name === 'note') {
+        note = String(value || '').trim().slice(0, 1000);
+      }
+    });
+
+    busboy.on('file', (name, stream, info) => {
+      if (name !== 'file') {
+        stream.resume();
+        return;
+      }
+      fileName = info.filename || 'bot_file.txt';
+      mimeType = info.mimeType || 'application/octet-stream';
+      const chunks = [];
+      stream.on('data', (chunk) => chunks.push(chunk));
+      stream.on('limit', () => {
+        truncated = true;
+      });
+      stream.on('end', () => {
+        fileBuffer = Buffer.concat(chunks);
+      });
+    });
+
+    busboy.on('error', reject);
+    busboy.on('finish', () => {
+      resolve({ note, fileBuffer, fileName, mimeType, truncated });
+    });
+
+    req.pipe(busboy);
+  });
+}
+
+export default async function handler(req, res) {
+  if (handleCors(req, res)) return;
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: "Faqat POST so'rov qabul qilinadi" });
+  }
+
+  const auth = await authenticateRequest(req, res);
+  if (!auth) return;
+
+  const { owner, supabase } = auth;
+  if (!owner.is_registered) {
+    return sendJson(res, 403, { error: "Avval telefon raqamingiz bilan ro'yxatdan o'ting" });
+  }
+
+  const adminId = getAdminTgId();
+  const masterToken = process.env.MASTER_BOT_TOKEN;
+  if (!adminId || !masterToken) {
+    return sendJson(res, 500, { error: 'Admin yoki asosiy bot sozlanmagan' });
+  }
+
+  let parsed;
+  try {
+    parsed = await parseMultipart(req);
+  } catch {
+    return sendJson(res, 400, { error: "Faylni o'qib bo'lmadi. Iltimos, qayta urinib ko'ring." });
+  }
+
+  if (parsed.truncated) {
+    return sendJson(res, 413, { error: "Fayl hajmi 15 MB dan oshmasligi kerak." });
+  }
+
+  if (!parsed.fileBuffer || parsed.fileBuffer.length === 0) {
+    return sendJson(res, 400, { error: 'Iltimos, bot faylini tanlang.' });
+  }
+
+  const ext = getExtension(parsed.fileName);
+  if (!ALLOWED_EXTENSIONS.has(ext)) {
+    return sendJson(res, 400, {
+      error: "Ruxsat etilgan formatlar: .py, .js, .zip, .txt, .json",
+    });
+  }
+
+  const planCfg = getPlanConfig(owner.plan);
+  const dateStr = new Date().toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' });
+
+  const captionLines = [
+    "<b>Yangi bot fayli arizasi</b>",
+    `Ism: <b>${escapeHtml(owner.full_name)}</b>`,
+    `Username: ${owner.username ? `@${escapeHtml(owner.username)}` : "yo'q"}`,
+    `Telefon: <code>${escapeHtml(owner.phone || "ko'rsatilmagan")}</code>`,
+    `TG ID: <code>${owner.tg_user_id}</code>`,
+    `Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
+    `Sana: ${escapeHtml(dateStr)}`,
+    `Fayl: <code>${escapeHtml(parsed.fileName)}</code> (${formatFileSize(parsed.fileBuffer.length)})`,
+  ];
+
+  if (parsed.note) {
+    captionLines.push(`\n<b>Shart / sharh:</b>\n${escapeHtml(parsed.note)}`);
+  }
+
+  const tgRes = await sendDocumentBuffer(
+    masterToken,
+    adminId,
+    parsed.fileBuffer,
+    parsed.fileName,
+    parsed.mimeType,
+    captionLines.join('\n').slice(0, 1020)
+  );
+
+  if (!tgRes.ok) {
+    return sendJson(res, 502, {
+      error: "Faylni adminga yuborishda xatolik yuz berdi. Keyinroq qayta urinib ko'ring.",
+    });
+  }
+
+  // Bazaga faqat metadata saqlanadi (faylning o'zi saqlanmaydi)
+  const { data: savedRequest, error: insertError } = await supabase
+    .from('bot_requests')
+    .insert({
+      owner_tg_id: owner.tg_user_id,
+      file_name: parsed.fileName.slice(0, 255),
+      file_size: parsed.fileBuffer.length,
+      note: parsed.note || null,
+      status: 'new',
+    })
+    .select('id, file_name, file_size, note, status, created_at')
+    .single();
+
+  if (insertError) {
+    return sendJson(res, 500, { error: "Fayl yuborildi, ammo metadata saqlanmadi" });
+  }
+
+  return sendJson(res, 201, {
+    ok: true,
+    request: savedRequest,
+  });
+}

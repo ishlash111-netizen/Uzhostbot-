@@ -1,0 +1,380 @@
+import { getSupabase } from '../lib/supabase.js';
+import { safeEqual } from '../lib/crypto.js';
+import { getAdminTgId, isAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
+import { calculateExtendedExpiry, formatMoney, getPlanConfig } from '../lib/plans.js';
+import {
+  answerCallbackQuery,
+  editMessageCaption,
+  escapeHtml,
+  sendMessage,
+  sendPhoto,
+} from '../lib/telegram.js';
+
+function getAppUrl() {
+  return (process.env.APP_URL || 'https://bothost-uz-app.vercel.app').replace(/\/+$/, '');
+}
+
+export default async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return sendJson(res, 405, { error: "Faqat POST so'rov qabul qilinadi" });
+  }
+
+  const expectedSecret = process.env.MASTER_WEBHOOK_SECRET;
+  const receivedSecret = req.headers['x-telegram-bot-api-secret-token'];
+  if (!expectedSecret || !safeEqual(String(receivedSecret || ''), expectedSecret)) {
+    return sendJson(res, 401, { error: "Ruxsat yo'q" });
+  }
+
+  const token = process.env.MASTER_BOT_TOKEN;
+  if (!token) {
+    return sendJson(res, 500, { error: 'MASTER_BOT_TOKEN sozlanmagan' });
+  }
+
+  const update = await parseJsonBody(req);
+  const supabase = getSupabase();
+
+  try {
+    // Callback tugmalar: admin to'lovni tasdiqlash / rad etish
+    if (update.callback_query) {
+      await handleCallbackQuery(token, supabase, update.callback_query);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const message = update.message;
+    if (!message || !message.from) {
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const senderId = Number(message.from.id);
+    const chatId = message.chat.id;
+    const fullName = [message.from.first_name, message.from.last_name].filter(Boolean).join(' ').trim() || 'Foydalanuvchi';
+    const username = message.from.username || null;
+    const text = String(message.text || '').trim();
+
+    // Foydalanuvchini topish yoki yaratish
+    let { data: owner } = await supabase
+      .from('owners')
+      .select('*')
+      .eq('tg_user_id', senderId)
+      .maybeSingle();
+
+    if (!owner) {
+      const { data: created } = await supabase
+        .from('owners')
+        .insert({
+          tg_user_id: senderId,
+          full_name: fullName,
+          username,
+          is_registered: false,
+          plan: 'free',
+          plan_expires_at: null,
+        })
+        .select('*')
+        .single();
+      owner = created;
+    }
+
+    // 1. /admin buyrug'i — faqat ADMIN_TG_ID uchun
+    if (text === '/admin' || text.startsWith('/admin ')) {
+      if (!isAdminTgId(senderId)) {
+        await sendMessage(token, chatId, "Bu bo'lim faqat platforma administratori uchun yopiq.");
+        return sendJson(res, 200, { ok: true });
+      }
+      await sendMessage(
+        token,
+        chatId,
+        "<b>BotHost Uz — Admin panel</b>\nQuyidagi tugma orqali boshqaruv panelini oching:",
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [
+                {
+                  text: 'Admin panelni ochish',
+                  web_app: { url: `${getAppUrl()}/admin` },
+                },
+              ],
+            ],
+          },
+        }
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 2. Kontakt yuborildi (ro'yxatdan o'tish)
+    if (message.contact) {
+      const contact = message.contact;
+      if (Number(contact.user_id) !== senderId) {
+        await sendMessage(
+          token,
+          chatId,
+          "Iltimos, faqat <b>o'zingizga tegishli</b> telefon raqamingizni tugma orqali yuboring."
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      const cleanPhone = String(contact.phone_number || '').trim();
+      const wasRegistered = Boolean(owner?.is_registered);
+      const trialExpiresAt = wasRegistered
+        ? owner.plan_expires_at
+        : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      await supabase
+        .from('owners')
+        .update({
+          full_name: fullName,
+          username,
+          phone: cleanPhone,
+          is_registered: true,
+          plan: wasRegistered ? owner.plan : 'free',
+          plan_expires_at: trialExpiresAt,
+        })
+        .eq('tg_user_id', senderId);
+
+      const messageText = wasRegistered
+        ? "Telefon raqamingiz yangilandi. Mini App'ni ochishingiz mumkin."
+        : "Tabriklaymiz! Ro'yxatdan muvaffaqiyatli o'tdingiz.\n\nSizga <b>7 kunlik Free sinov muddati</b> faollashtirildi. Endi Mini App orqali birinchi botingizni ulang:";
+
+      await sendMessage(token, chatId, messageText, {
+        reply_markup: { remove_keyboard: true },
+      });
+
+      await sendMessage(token, chatId, 'BotHost Uz boshqaruv panelini ochish:', {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              {
+                text: 'Mini Appni ochish',
+                web_app: { url: getAppUrl() },
+              },
+            ],
+          ],
+        },
+      });
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 3. /start buyrug'i
+    if (text === '/start' || text.startsWith('/start ')) {
+      if (!owner?.is_registered) {
+        await sendMessage(
+          token,
+          chatId,
+          "<b>BotHost Uz</b> platformasiga xush kelibsiz!\n\nDavom etish va <b>7 kunlik bepul sinov muddatini</b> faollashtirish uchun telefon raqamingizni yuboring:",
+          {
+            reply_markup: {
+              keyboard: [
+                [
+                  {
+                    text: "📱 Kontakt bilan ro'yxatdan o'tish",
+                    request_contact: true,
+                  },
+                ],
+              ],
+              resize_keyboard: true,
+              one_time_keyboard: true,
+            },
+          }
+        );
+      } else {
+        await sendMessage(
+          token,
+          chatId,
+          `Xush kelibsiz, <b>${escapeHtml(fullName)}</b>!\nBotlaringizni boshqarish, tariflarni ko'rish yoki tayyor bot faylini yuborish uchun Mini Appni oching:`,
+          {
+            reply_markup: {
+              inline_keyboard: [
+                [
+                  {
+                    text: 'BotHost Uz — Ochish',
+                    web_app: { url: getAppUrl() },
+                  },
+                ],
+              ],
+            },
+          }
+        );
+      }
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 4. To'lov cheki (photo) yuborilsa -> adminga uzatish
+    if (message.photo && message.photo.length > 0) {
+      const adminId = getAdminTgId();
+      if (!adminId) {
+        await sendMessage(token, chatId, "Admin sozlamalari hali yakunlanmagan.");
+        return sendJson(res, 200, { ok: true });
+      }
+
+      const { data: pendingPayment } = await supabase
+        .from('payments')
+        .select('*')
+        .eq('owner_tg_id', senderId)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      const photoFileId = message.photo[message.photo.length - 1].file_id;
+
+      if (!pendingPayment) {
+        await sendMessage(
+          token,
+          chatId,
+          "Sizda hozircha kutilayotgan to'lov arizasi topilmadi.\nAvval Mini App'dagi <b>Tariflar</b> bo'limidan tarif tanlab, to'lov yarating."
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+
+      await supabase
+        .from('payments')
+        .update({ receipt_file_id: photoFileId })
+        .eq('id', pendingPayment.id);
+
+      const planCfg = getPlanConfig(pendingPayment.plan);
+      const caption = [
+        "<b>Yangi to'lov cheki</b>",
+        `Foydalanuvchi: <b>${escapeHtml(fullName)}</b>${username ? ` (@${escapeHtml(username)})` : ''}`,
+        `Telefon: <code>${escapeHtml(owner?.phone || "ko'rsatilmagan")}</code>`,
+        `TG ID: <code>${senderId}</code>`,
+        `Tarif: <b>${escapeHtml(planCfg.name)}</b> (${pendingPayment.duration_days} kun)`,
+        `Summa: <b>${escapeHtml(formatMoney(pendingPayment.unique_amount))}</b>`,
+        `To'lov ID: <code>${pendingPayment.id}</code>`,
+      ].join('\n');
+
+      await sendPhoto(token, adminId, photoFileId, caption, {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: 'Tasdiqlash', callback_data: `approve_pay:${pendingPayment.id}` },
+              { text: 'Rad etish', callback_data: `reject_pay:${pendingPayment.id}` },
+            ],
+          ],
+        },
+      });
+
+      await sendMessage(
+        token,
+        chatId,
+        "Chekingiz adminga yuborildi. Tasdiqlangach, sizga darhol xabar beramiz."
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    return sendJson(res, 200, { ok: true });
+  } catch (err) {
+    console.error('Master webhook error:', err);
+    return sendJson(res, 200, { ok: true });
+  }
+}
+
+async function handleCallbackQuery(token, supabase, query) {
+  const fromId = Number(query.from?.id);
+  const data = String(query.data || '');
+  const chatId = query.message?.chat?.id;
+  const messageId = query.message?.message_id;
+
+  if (!isAdminTgId(fromId)) {
+    await answerCallbackQuery(token, query.id, "Sizda ruxsat yo'q", true);
+    return;
+  }
+
+  const isApprove = data.startsWith('approve_pay:');
+  const isReject = data.startsWith('reject_pay:');
+  if (!isApprove && !isReject) {
+    await answerCallbackQuery(token, query.id, "Noma'lum buyruq");
+    return;
+  }
+
+  const paymentId = data.split(':')[1];
+  const { data: payment } = await supabase
+    .from('payments')
+    .select('*')
+    .eq('id', paymentId)
+    .maybeSingle();
+
+  if (!payment) {
+    await answerCallbackQuery(token, query.id, "To'lov topilmadi", true);
+    return;
+  }
+
+  if (payment.status !== 'pending') {
+    await answerCallbackQuery(token, query.id, `Bu to'lov allaqachon: ${payment.status}`, true);
+    return;
+  }
+
+  if (isApprove) {
+    const { data: owner } = await supabase
+      .from('owners')
+      .select('plan_expires_at, plan')
+      .eq('tg_user_id', payment.owner_tg_id)
+      .maybeSingle();
+
+    const newExpiry = calculateExtendedExpiry(owner?.plan_expires_at, payment.duration_days);
+
+    const { error: payErr } = await supabase
+      .from('payments')
+      .update({
+        status: 'paid',
+        confirmed_by: 'admin_bot',
+        paid_at: new Date().toISOString(),
+      })
+      .eq('id', payment.id)
+      .eq('status', 'pending');
+
+    if (payErr) {
+      await answerCallbackQuery(token, query.id, 'Xatolik yuz berdi', true);
+      return;
+    }
+
+    await supabase
+      .from('owners')
+      .update({
+        plan: payment.plan,
+        plan_expires_at: newExpiry,
+      })
+      .eq('tg_user_id', payment.owner_tg_id);
+
+    const planCfg = getPlanConfig(payment.plan);
+    const expiryDateStr = new Date(newExpiry).toLocaleDateString('uz-UZ');
+
+    await sendMessage(
+      token,
+      payment.owner_tg_id,
+      `To'lovingiz tasdiqlandi!\n\nTarif: <b>${escapeHtml(planCfg.name)}</b>\nAmal qilish muddati: <b>${escapeHtml(expiryDateStr)}</b>`
+    );
+
+    if (chatId && messageId) {
+      await editMessageCaption(
+        token,
+        chatId,
+        messageId,
+        `${query.message.caption || ''}\n\n<b>Holat:</b> Tasdiqlandi`
+      );
+    }
+
+    await answerCallbackQuery(token, query.id, "To'lov tasdiqlandi!");
+  } else {
+    await supabase
+      .from('payments')
+      .update({ status: 'rejected', confirmed_by: 'admin_bot' })
+      .eq('id', payment.id)
+      .eq('status', 'pending');
+
+    await sendMessage(
+      token,
+      payment.owner_tg_id,
+      "Afsuski, to'lov chekingiz tasdiqlanmadi. Iltimos, summani tekshirib qayta yuboring yoki qo'llab-quvvatlashga murojaat qiling."
+    );
+
+    if (chatId && messageId) {
+      await editMessageCaption(
+        token,
+        chatId,
+        messageId,
+        `${query.message.caption || ''}\n\n<b>Holat:</b> Rad etildi`
+      );
+    }
+
+    await answerCallbackQuery(token, query.id, "To'lov rad etildi");
+  }
+}

@@ -1,0 +1,207 @@
+<!DOCTYPE html><html lang="uz"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Botlarim — BotHost Uz</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#2563EB',
+        'on-primary': '#FFFFFF',
+        'primary-pressed': '#1D4ED8',
+        'primary-soft': '#EEF0FF',
+        'on-primary-soft': '#1D4ED8',
+        'surface': '#FFFFFF',
+        'on-surface': '#0F172A',
+        'surface-secondary': '#F8FAFC',
+        'on-surface-secondary': '#0F172A',
+        'on-surface-muted': '#64748B',
+        'outline': '#E2E8F0',
+        'accent': '#FACC15',
+        'on-accent': '#0F172A',
+        'accent-deep': '#EAB308',
+        'success': '#16A34A',
+        'on-success': '#272727',
+        'success-soft': '#DCFCE7',
+        'on-success-soft': '#15803D',
+        'error': '#DC2626',
+        'on-error': '#FFFFFF',
+        'error-soft': '#FEE2E2',
+        'on-error-soft': '#B91C1C',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'page-margin': '20px',
+        'nav-clearance': '96px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'title': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'body': ['"Rubik"', 'sans-serif'],
+        'label': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'mono': ['"Geist Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-lg': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '700' }],
+        'headline-md': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'mono-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+  <div class="min-h-[884px] w-full max-w-md mx-auto bg-surface flex flex-col px-page-margin pt-gutter-lg pb-nav-clearance gap-gutter-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header -->
+    <header class="flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-sm">
+        <div class="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+          <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">smart_toy</span>
+        </div>
+        <span class="font-headline text-headline-md text-on-surface" data-design-text-token="headline-md">BotHost Uz</span>
+      </div>
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="Bildirishnomalar" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-surface-secondary border border-outline text-on-surface hover:bg-outline transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">notifications</span>
+      </button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex flex-col gap-gutter-lg">
+
+      <!-- Compact Plan Status Card -->
+      <section aria-label="Tarif holati">
+        <div class="bg-surface-secondary border border-outline rounded-lg px-gutter-lg py-gutter-md flex items-center justify-between gap-gutter-sm">
+          <div class="flex items-center gap-gutter-sm min-w-0">
+            <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Sinov muddati" class="inline-block w-2 h-2 rounded-full bg-accent shrink-0"></span>
+            <span class="font-body text-body-md text-on-surface tabular-nums" data-design-text-token="body-md">Free • 5 kun qoldi</span>
+          </div>
+          <a href="../tariflar/Tariflar.html" class="font-label text-label-sm text-primary hover:text-primary-pressed shrink-0 transition-colors duration-state-change" data-design-text-token="label-sm">Pro&#39;ga o&#39;tish</a>
+        </div>
+      </section>
+
+      <!-- Connected Bots List -->
+      <section class="flex flex-col gap-gutter-md" aria-label="Ulangan botlar">
+        <div class="flex items-center justify-between">
+          <h1 class="font-title text-title-md text-on-surface" data-design-text-token="title-md">Botlarim</h1>
+          <span class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">3 ta bot</span>
+        </div>
+
+        <div class="grid grid-cols-1 gap-gutter-md">
+          <!-- Bot Card 1 -->
+          <a href="../bot-boshqaruvi/BotBoshqaruvi.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-surface-secondary transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <div class="flex items-center gap-gutter-sm">
+                <h2 class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">@my_shop_bot</h2>
+                <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-success-soft text-on-success-soft">
+                  <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Faol</span>
+                </span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">142 foydalanuvchi • 4 tugma</p>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-muted text-[20px] shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Bot Card 2 -->
+          <a href="../bot-boshqaruvi/BotBoshqaruvi.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-surface-secondary transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <div class="flex items-center gap-gutter-sm">
+                <h2 class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">@fastfood_uz_bot</h2>
+                <span data-component-id="badge-status-success" data-component-type="badge" data-component-variant="success" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-success-soft text-on-success-soft">
+                  <span class="w-1.5 h-1.5 rounded-full bg-success" aria-hidden="true"></span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">Faol</span>
+                </span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">86 foydalanuvchi • 6 tugma</p>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-muted text-[20px] shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+
+          <!-- Bot Card 3 -->
+          <a href="../bot-boshqaruvi/BotBoshqaruvi.html" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="bg-surface border border-outline rounded-lg p-gutter-lg flex items-center justify-between gap-gutter-md hover:bg-surface-secondary transition-colors duration-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+            <div class="flex flex-col gap-gutter-xs min-w-0">
+              <div class="flex items-center gap-gutter-sm">
+                <h2 class="font-mono text-mono-sm text-on-surface" data-design-text-token="mono-sm">@kurslar_info_bot</h2>
+                <span role="status" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-surface-secondary border border-outline text-on-surface-muted">
+                  <span class="w-1.5 h-1.5 rounded-full bg-on-surface-muted" aria-hidden="true"></span>
+                  <span class="font-label text-label-sm" data-design-text-token="label-sm">To&#39;xtatilgan</span>
+                </span>
+              </div>
+              <p class="font-body text-body-sm text-on-surface-muted tabular-nums" data-design-text-token="body-sm">34 foydalanuvchi • 3 tugma</p>
+            </div>
+            <span class="material-symbols-outlined text-on-surface-muted text-[20px] shrink-0" aria-hidden="true">chevron_right</span>
+          </a>
+        </div>
+      </section>
+
+      <!-- Primary CTA -->
+      <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded-md bg-primary text-on-primary hover:bg-primary-pressed active:bg-primary-pressed transition-colors duration-state-change ease-state-change focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2">
+        <span class="material-symbols-outlined text-[20px]" aria-hidden="true">add</span>
+        <span class="font-label text-label-lg" data-design-text-token="label-lg">Yangi bot qo&#39;shish</span>
+      </button>
+
+    </main>
+  </div>
+
+  <!-- Floating Pill Bottom Navigation Bar -->
+  <nav data-component-id="tabs-with-icon" data-component-type="tabs" data-component-variant="with-icon" aria-label="Asosiy navigatsiya" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 inline-flex items-center justify-between px-gutter-sm py-gutter-sm rounded-full bg-surface border border-outline shadow-[0_8px_24px_-4px_rgba(15,23,42,0.08)] gap-gutter-sm">
+    <a href="../botlarim/Botlarim.html" aria-current="page" aria-label="Botlarim" class="inline-flex items-center justify-center w-14 h-10 rounded-full bg-primary-soft text-primary transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">smart_toy</span>
+    </a>
+    <a href="../tariflar/Tariflar.html" aria-label="Tariflar" class="inline-flex items-center justify-center w-14 h-10 rounded-full text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">diamond</span>
+    </a>
+    <a href="#qollanma" aria-label="Qo&#39;llanma" class="inline-flex items-center justify-center w-14 h-10 rounded-full text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu_book</span>
+    </a>
+    <a href="../profil/Profil.html" aria-label="Profil" class="inline-flex items-center justify-center w-14 h-10 rounded-full text-on-surface-muted hover:text-on-surface transition-colors duration-state-change">
+      <span class="material-symbols-outlined text-[22px]" aria-hidden="true">person</span>
+    </a>
+  </nav>
+
+
+</body></html>

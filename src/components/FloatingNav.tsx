@@ -1,0 +1,48 @@
+import { Bot, Gem, BookOpen, User } from 'lucide-react';
+import type { AppTab } from '../types';
+import { hapticLight } from '../lib/telegram';
+
+interface FloatingNavProps {
+  activeTab: AppTab;
+  onChange: (tab: AppTab) => void;
+}
+
+const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof Bot }> = [
+  { id: 'bots', label: 'Botlarim', icon: Bot },
+  { id: 'plans', label: 'Tariflar', icon: Gem },
+  { id: 'guide', label: "Qo'llanma", icon: BookOpen },
+  { id: 'profile', label: 'Profil', icon: User },
+];
+
+export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
+  return (
+    <nav
+      aria-label="Asosiy navigatsiya"
+      className="fixed bottom-safe-offset left-1/2 -translate-x-1/2 z-50 inline-flex items-center justify-between gap-2 px-2 py-2 rounded-full bg-white/95 backdrop-blur-md border border-[#E2E8F0] shadow-[0_8px_24px_-4px_rgba(15,23,42,0.08)]"
+    >
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const isActive = activeTab === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            aria-label={item.label}
+            aria-current={isActive ? 'page' : undefined}
+            onClick={() => {
+              hapticLight();
+              onChange(item.id);
+            }}
+            className={`inline-flex items-center justify-center w-14 h-11 rounded-full transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+              isActive
+                ? 'bg-[#EEF0FF] text-[#2563EB]'
+                : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC]'
+            }`}
+          >
+            <Icon className="w-[22px] h-[22px]" strokeWidth={isActive ? 2.3 : 1.9} />
+          </button>
+        );
+      })}
+    </nav>
+  );
+}

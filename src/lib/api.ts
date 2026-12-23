@@ -1,0 +1,173 @@
+import { getInitData } from './telegram';
+import type {
+  AdminDashboardData,
+  BillingCycle,
+  BotButton,
+  BotItem,
+  BotRequestItem,
+  MeResponse,
+  PaymentItem,
+  PlanId,
+} from '../types';
+
+export class ApiError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
+  const initData = getInitData();
+  const headers = new Headers(options.headers || {});
+  if (initData) {
+    headers.set('X-Telegram-Init-Data', initData);
+  }
+  if (options.body && !(options.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      headers,
+    });
+  } catch {
+    throw new ApiError("Server bilan bog'lanishda xatolik yuz berdi.", 0);
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    throw new ApiError("API serveri hali ulanmagan (Vercel muhitida ishlaydi).", response.status);
+  }
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new ApiError(data?.error || 'Kutilmagan xatolik yuz berdi.', response.status);
+  }
+
+  return data as T;
+}
+
+export const api = {
+  getMe: () => requestJson<MeResponse>('/api/app/me'),
+
+  getBots: () => requestJson<{ bots: BotItem[] }>('/api/app/bots'),
+
+  createBot: (token: string, startText: string) =>
+    requestJson<{ bot: BotItem }>('/api/app/bots', {
+      method: 'POST',
+      body: JSON.stringify({ token, start_text: startText }),
+    }),
+
+  updateBot: (id: string, updates: { start_text?: string; is_active?: boolean }) =>
+    requestJson<{ bot: BotItem }>('/api/app/bots', {
+      method: 'PATCH',
+      body: JSON.stringify({ id, ...updates }),
+    }),
+
+  deleteBot: (id: string) =>
+    requestJson<{ ok: boolean; id: string }>(`/api/app/bots?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  getButtons: (botId: string) =>
+    requestJson<{ buttons: BotButton[] }>(`/api/app/buttons?bot_id=${encodeURIComponent(botId)}`),
+
+  createButton: (botId: string, label: string, replyText: string) =>
+    requestJson<{ button: BotButton }>('/api/app/buttons', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId, label, reply_text: replyText }),
+    }),
+
+  updateButton: (id: string, label: string, replyText: string) =>
+    requestJson<{ button: BotButton }>('/api/app/buttons', {
+      method: 'PATCH',
+      body: JSON.stringify({ id, label, reply_text: replyText }),
+    }),
+
+  deleteButton: (id: string) =>
+    requestJson<{ ok: boolean; id: string }>(`/api/app/buttons?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+
+  broadcast: (botId: string, text: string) =>
+    requestJson<{ ok: boolean; total: number; sent: number; blocked: number; failed: number }>(
+      '/api/app/broadcast',
+      {
+        method: 'POST',
+        body: JSON.stringify({ bot_id: botId, text }),
+      }
+    ),
+
+  createPayment: (plan: 'pro' | 'business', billingCycle: BillingCycle) =>
+    requestJson<{
+      payment: PaymentItem;
+      payment_card: string;
+      master_bot_username: string;
+      instructions: string;
+    }>('/api/app/payments', {
+      method: 'POST',
+      body: JSON.stringify({ plan, billing_cycle: billingCycle }),
+    }),
+
+  submitBotFile: (file: File, note: string) => {
+    const form = new FormData();
+    form.append('file', file);
+    if (note.trim()) {
+      form.append('note', note.trim());
+    }
+    return requestJson<{ ok: boolean; request: BotRequestItem }>('/api/app/submit-file', {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  getAdminData: () => requestJson<AdminDashboardData>('/api/app/admin'),
+
+  adminAction: (payload: {
+    action:
+      | 'approve_payment'
+      | 'reject_payment'
+      | 'update_request_status'
+      | 'toggle_ban'
+      | 'grant_plan'
+      | 'delete_bot';
+    payment_id?: string;
+    request_id?: string;
+    status?: 'new' | 'reviewed' | 'done';
+    tg_user_id?: number;
+    is_banned?: boolean;
+    plan?: PlanId;
+    days?: number;
+    bot_id?: string;
+  }) =>
+    requestJson<{ ok: boolean }>('/api/app/admin', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export function formatMoneyUz(amount: number): string {
+  return `${Math.round(amount || 0)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ' ')} so'm`;
+}
+
+export function formatDateUz(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  return `${day}.${month}.${year}`;
+}
+
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}

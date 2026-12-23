@@ -1,0 +1,205 @@
+import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
+import { decryptToken, encryptToken, generateWebhookSecret } from '../../lib/crypto.js';
+import { getEffectivePlan } from '../../lib/plans.js';
+import { deleteWebhook, getMe, setWebhook } from '../../lib/telegram.js';
+
+function getAppUrl() {
+  return (process.env.APP_URL || 'https://bothost-uz-app.vercel.app').replace(/\/+$/, '');
+}
+
+const BOT_TOKEN_REGEX = /^\d{6,14}:[A-Za-z0-9_-]{30,50}$/;
+
+export default async function handler(req, res) {
+  if (handleCors(req, res)) return;
+
+  const auth = await authenticateRequest(req, res);
+  if (!auth) return;
+
+  const { owner, supabase } = auth;
+
+  if (req.method === 'GET') {
+    const { data: bots, error } = await supabase
+      .from('bots')
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+      .eq('owner_tg_id', owner.tg_user_id)
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      return sendJson(res, 500, { error: "Botlar ro'yxatini olishda xatolik" });
+    }
+
+    const enriched = await Promise.all(
+      (bots || []).map(async (bot) => {
+        const [{ count: usersCount }, { count: buttonsCount }] = await Promise.all([
+          supabase
+            .from('bot_users')
+            .select('id', { count: 'exact', head: true })
+            .eq('bot_id', bot.id),
+          supabase
+            .from('buttons')
+            .select('id', { count: 'exact', head: true })
+            .eq('bot_id', bot.id),
+        ]);
+        return {
+          ...bot,
+          users_count: usersCount || 0,
+          buttons_count: buttonsCount || 0,
+        };
+      })
+    );
+
+    return sendJson(res, 200, { bots: enriched });
+  }
+
+  if (req.method === 'POST') {
+    if (!owner.is_registered) {
+      return sendJson(res, 403, { error: "Avval telefon raqamingiz bilan ro'yxatdan o'ting" });
+    }
+
+    const effective = getEffectivePlan(owner);
+    if (effective.isExpired) {
+      return sendJson(res, 403, { error: 'Sinov muddati tugadi, Pro tarifini tanlang' });
+    }
+
+    const body = await parseJsonBody(req);
+    const rawToken = String(body.token || '').trim();
+    const startText = String(body.start_text || 'Assalomu alaykum! Botimizga xush kelibsiz.').trim().slice(0, 2000);
+
+    if (!BOT_TOKEN_REGEX.test(rawToken)) {
+      return sendJson(res, 400, { error: "Bot token formati noto'g'ri. @BotFather dan olingan tokenni kiriting." });
+    }
+
+    const { count: currentCount } = await supabase
+      .from('bots')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_tg_id', owner.tg_user_id);
+
+    if ((currentCount || 0) >= effective.config.maxBots) {
+      return sendJson(res, 403, {
+        error: `Joriy tarif bo'yicha limit: ${effective.config.maxBots} ta bot. Ko'proq bot ulash uchun tarifni yangilang.`,
+      });
+    }
+
+    const meRes = await getMe(rawToken);
+    if (!meRes.ok || !meRes.result?.username) {
+      return sendJson(res, 400, { error: "Token yaroqsiz yoki Telegram serveri bilan bog'lanib bo'lmadi." });
+    }
+
+    const botUsername = meRes.result.username;
+    const botName = meRes.result.first_name || botUsername;
+
+    const { data: existingBot } = await supabase
+      .from('bots')
+      .select('id')
+      .ilike('bot_username', botUsername)
+      .maybeSingle();
+
+    if (existingBot) {
+      return sendJson(res, 409, { error: `@${botUsername} allaqachon platformaga ulangan.` });
+    }
+
+    const encryptedToken = encryptToken(rawToken);
+    const webhookSecret = generateWebhookSecret();
+
+    const { data: insertedBot, error: insertError } = await supabase
+      .from('bots')
+      .insert({
+        owner_tg_id: owner.tg_user_id,
+        bot_username: botUsername,
+        bot_name: botName,
+        encrypted_token: encryptedToken,
+        webhook_secret: webhookSecret,
+        start_text: startText,
+        is_active: true,
+      })
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+      .single();
+
+    if (insertError || !insertedBot) {
+      return sendJson(res, 500, { error: 'Botni bazaga saqlashda xatolik yuz berdi' });
+    }
+
+    const webhookUrl = `${getAppUrl()}/api/bot/${insertedBot.id}`;
+    const hookRes = await setWebhook(rawToken, webhookUrl, webhookSecret);
+    if (!hookRes.ok) {
+      await supabase.from('bots').delete().eq('id', insertedBot.id);
+      return sendJson(res, 502, {
+        error: `Webhook ulanmadi: ${hookRes.description || 'noma’lum xatolik'}`,
+      });
+    }
+
+    return sendJson(res, 201, {
+      bot: {
+        ...insertedBot,
+        users_count: 0,
+        buttons_count: 0,
+      },
+    });
+  }
+
+  if (req.method === 'PATCH') {
+    const body = await parseJsonBody(req);
+    const botId = String(body.id || '').trim();
+    if (!botId) {
+      return sendJson(res, 400, { error: 'Bot ID ko‘rsatilmagan' });
+    }
+
+    const updates = {};
+    if (typeof body.start_text === 'string') {
+      updates.start_text = body.start_text.trim().slice(0, 2000);
+    }
+    if (typeof body.is_active === 'boolean') {
+      updates.is_active = body.is_active;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return sendJson(res, 400, { error: "Yangilanadigan ma'lumot yo'q" });
+    }
+
+    const { data: updated, error } = await supabase
+      .from('bots')
+      .update(updates)
+      .eq('id', botId)
+      .eq('owner_tg_id', owner.tg_user_id)
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+      .maybeSingle();
+
+    if (error || !updated) {
+      return sendJson(res, 404, { error: 'Bot topilmadi' });
+    }
+
+    return sendJson(res, 200, { bot: updated });
+  }
+
+  if (req.method === 'DELETE') {
+    const body = await parseJsonBody(req);
+    const botId = String(req.query?.id || body.id || '').trim();
+    if (!botId) {
+      return sendJson(res, 400, { error: 'Bot ID ko‘rsatilmagan' });
+    }
+
+    const { data: bot } = await supabase
+      .from('bots')
+      .select('id, encrypted_token')
+      .eq('id', botId)
+      .eq('owner_tg_id', owner.tg_user_id)
+      .maybeSingle();
+
+    if (!bot) {
+      return sendJson(res, 404, { error: 'Bot topilmadi' });
+    }
+
+    try {
+      const rawToken = decryptToken(bot.encrypted_token);
+      await deleteWebhook(rawToken);
+    } catch {
+      // Token o'zgargan bo'lsa ham bazadan o'chirishga ruxsat beramiz
+    }
+
+    await supabase.from('bots').delete().eq('id', bot.id).eq('owner_tg_id', owner.tg_user_id);
+
+    return sendJson(res, 200, { ok: true, id: bot.id });
+  }
+
+  return sendJson(res, 405, { error: "Qo'llab-quvvatlanmaydigan metod" });
+}
