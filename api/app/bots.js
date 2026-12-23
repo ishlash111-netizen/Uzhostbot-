@@ -4,7 +4,7 @@ import { getEffectivePlan } from '../../lib/plans.js';
 import { deleteWebhook, getMe, setWebhook } from '../../lib/telegram.js';
 
 function getAppUrl() {
-  return (process.env.APP_URL || 'https://bothost-uz-app.vercel.app').replace(/\/+$/, '');
+  return String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim().replace(/\/+$/, '');
 }
 
 const BOT_TOKEN_REGEX = /^\d{6,14}:[A-Za-z0-9_-]{30,50}$/;
@@ -98,7 +98,14 @@ export default async function handler(req, res) {
       return sendJson(res, 409, { error: `@${botUsername} allaqachon platformaga ulangan.` });
     }
 
-    const encryptedToken = encryptToken(rawToken);
+    let encryptedToken;
+    try {
+      encryptedToken = encryptToken(rawToken);
+    } catch (encErr) {
+      return sendJson(res, 500, {
+        error: encErr instanceof Error ? encErr.message : "ENCRYPTION_KEY noto'g'ri sozlangan",
+      });
+    }
     const webhookSecret = generateWebhookSecret();
 
     const { data: insertedBot, error: insertError } = await supabase

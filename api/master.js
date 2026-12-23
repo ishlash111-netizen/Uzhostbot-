@@ -11,29 +11,45 @@ import {
 } from '../lib/telegram.js';
 
 function getAppUrl() {
-  return (process.env.APP_URL || 'https://bothost-uz-app.vercel.app').replace(/\/+$/, '');
+  return String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim().replace(/\/+$/, '');
 }
 
 export default async function handler(req, res) {
+  if (req.method === 'GET') {
+    return sendJson(res, 200, {
+      ok: true,
+      service: 'BotHost Uz Master Webhook',
+      configured: {
+        master_bot_token: Boolean(String(process.env.MASTER_BOT_TOKEN || '').trim()),
+        master_webhook_secret: Boolean(String(process.env.MASTER_WEBHOOK_SECRET || '').trim()),
+        admin_tg_id: Boolean(getAdminTgId()),
+        supabase_url: Boolean(String(process.env.SUPABASE_URL || '').trim()),
+        supabase_service_role_key: Boolean(String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()),
+        encryption_key: /^[0-9a-fA-F]{64}$/.test(String(process.env.ENCRYPTION_KEY || '').trim()),
+        app_url: Boolean(String(process.env.APP_URL || '').trim()),
+      },
+    });
+  }
+
   if (req.method !== 'POST') {
     return sendJson(res, 405, { error: "Faqat POST so'rov qabul qilinadi" });
   }
 
-  const expectedSecret = process.env.MASTER_WEBHOOK_SECRET;
-  const receivedSecret = req.headers['x-telegram-bot-api-secret-token'];
-  if (!expectedSecret || !safeEqual(String(receivedSecret || ''), expectedSecret)) {
-    return sendJson(res, 401, { error: "Ruxsat yo'q" });
+  const expectedSecret = String(process.env.MASTER_WEBHOOK_SECRET || '').trim();
+  const receivedSecret = String(req.headers['x-telegram-bot-api-secret-token'] || '').trim();
+  if (!expectedSecret || !safeEqual(receivedSecret, expectedSecret)) {
+    return sendJson(res, 401, { error: "Ruxsat yo'q: secret_token mos kelmadi" });
   }
 
-  const token = process.env.MASTER_BOT_TOKEN;
+  const token = String(process.env.MASTER_BOT_TOKEN || '').trim();
   if (!token) {
     return sendJson(res, 500, { error: 'MASTER_BOT_TOKEN sozlanmagan' });
   }
 
-  const update = await parseJsonBody(req);
-  const supabase = getSupabase();
-
   try {
+    const update = await parseJsonBody(req);
+    const supabase = getSupabase();
+
     // Callback tugmalar: admin to'lovni tasdiqlash / rad etish
     if (update.callback_query) {
       await handleCallbackQuery(token, supabase, update.callback_query);
@@ -52,14 +68,18 @@ export default async function handler(req, res) {
     const text = String(message.text || '').trim();
 
     // Foydalanuvchini topish yoki yaratish
-    let { data: owner } = await supabase
+    let { data: owner, error: findErr } = await supabase
       .from('owners')
       .select('*')
       .eq('tg_user_id', senderId)
       .maybeSingle();
 
+    if (findErr) {
+      console.error('Master webhook owner lookup error:', findErr);
+    }
+
     if (!owner) {
-      const { data: created } = await supabase
+      const { data: created, error: insertErr } = await supabase
         .from('owners')
         .insert({
           tg_user_id: senderId,
@@ -71,6 +91,9 @@ export default async function handler(req, res) {
         })
         .select('*')
         .single();
+      if (insertErr) {
+        console.error('Master webhook owner insert error:', insertErr);
+      }
       owner = created;
     }
 
