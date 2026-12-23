@@ -4,10 +4,13 @@ import { getAdminTgId, isAdminTgId, parseJsonBody, sendJson } from '../lib/auth.
 import { calculateExtendedExpiry, formatMoney, getPlanConfig } from '../lib/plans.js';
 import {
   answerCallbackQuery,
+  callTelegram,
   editMessageCaption,
   escapeHtml,
+  getMe,
   sendMessage,
   sendPhoto,
+  setWebhook,
 } from '../lib/telegram.js';
 
 function getAppUrl() {
@@ -31,6 +34,54 @@ async function checkDatabaseOk() {
 
 export default async function handler(req, res) {
   if (req.method === 'GET') {
+    const expectedSecret = String(process.env.MASTER_WEBHOOK_SECRET || '').trim();
+    let setupParam = String(req.query?.setup || '').trim();
+    if (!setupParam && req.url) {
+      try {
+        setupParam = new URL(req.url, 'https://localhost').searchParams.get('setup')?.trim() || '';
+      } catch {
+        setupParam = '';
+      }
+    }
+
+    if (setupParam) {
+      if (!expectedSecret || !safeEqual(setupParam, expectedSecret)) {
+        return sendJson(res, 401, { ok: false, error: "setup kaliti MASTER_WEBHOOK_SECRET ga mos kelmadi" });
+      }
+      const token = String(process.env.MASTER_BOT_TOKEN || '').trim();
+      if (!token) {
+        return sendJson(res, 500, { ok: false, error: 'MASTER_BOT_TOKEN sozlanmagan' });
+      }
+      const webhookUrl = `${getAppUrl()}/api/master`;
+      try {
+        const [meRes, hookRes, infoRes, dbCheck] = await Promise.all([
+          getMe(token),
+          setWebhook(token, webhookUrl, expectedSecret),
+          callTelegram(token, 'getWebhookInfo'),
+          checkDatabaseOk(),
+        ]);
+        return sendJson(res, 200, {
+          ok: Boolean(meRes.ok && hookRes.ok),
+          bot_username: meRes.result?.username || null,
+          get_me_ok: Boolean(meRes.ok),
+          get_me_error: meRes.ok ? null : meRes.description || 'Token xato',
+          set_webhook_ok: Boolean(hookRes.ok),
+          set_webhook_error: hookRes.ok ? null : hookRes.description || 'Webhook ulanmadi',
+          webhook_url: infoRes.result?.url || null,
+          pending_update_count: infoRes.result?.pending_update_count ?? null,
+          last_error_message: infoRes.result?.last_error_message || null,
+          database_ok: dbCheck.ok,
+          database_error: dbCheck.ok ? null : dbCheck.error,
+          encryption_key_ok: /^[0-9a-fA-F]{64}$/.test(String(process.env.ENCRYPTION_KEY || '').trim()),
+        });
+      } catch (err) {
+        return sendJson(res, 500, {
+          ok: false,
+          error: err instanceof Error ? err.message : "Avto-sozlashda xatolik",
+        });
+      }
+    }
+
     const dbCheck = await checkDatabaseOk();
     const rawAppUrl = String(process.env.APP_URL || '').trim();
     return sendJson(res, 200, {
@@ -38,7 +89,7 @@ export default async function handler(req, res) {
       service: 'BotHost Uz Master Webhook',
       configured: {
         master_bot_token: Boolean(String(process.env.MASTER_BOT_TOKEN || '').trim()),
-        master_webhook_secret: Boolean(String(process.env.MASTER_WEBHOOK_SECRET || '').trim()),
+        master_webhook_secret: Boolean(expectedSecret),
         admin_tg_id: Boolean(getAdminTgId()),
         supabase_url: Boolean(String(process.env.SUPABASE_URL || '').trim()),
         supabase_service_role_key: Boolean(String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()),
