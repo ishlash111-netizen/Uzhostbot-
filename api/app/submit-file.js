@@ -121,14 +121,15 @@ export default async function handler(req, res) {
   const dateStr = new Date().toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' });
 
   const headerLines = [
-    "<b>Yangi bot fayli arizasi</b>",
-    `Ism: <b>${escapeHtml(owner.full_name)}</b>`,
-    `Username: ${owner.username ? `@${escapeHtml(owner.username)}` : "yo'q"}`,
-    `Telefon: <code>${escapeHtml(owner.phone || "ko'rsatilmagan")}</code>`,
-    `TG ID: <code>${owner.tg_user_id}</code>`,
-    `Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
-    `Sana: ${escapeHtml(dateStr)}`,
-    `Fayl: <code>${escapeHtml(parsed.fileName)}</code> (${formatFileSize(parsed.fileBuffer.length)})`,
+    "📁 <b>Yangi bot fayli arizasi!</b>",
+    "",
+    `👤 Ism: <b>${escapeHtml(owner.full_name)}</b>`,
+    `🔗 Username: ${owner.username ? `@${escapeHtml(owner.username)}` : "yo'q"}`,
+    `📱 Telefon: <code>${escapeHtml(owner.phone || "ko'rsatilmagan")}</code>`,
+    `🆔 TG ID: <code>${owner.tg_user_id}</code>`,
+    `💎 Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
+    `📅 Sana: ${escapeHtml(dateStr)}`,
+    `📦 Fayl: <code>${escapeHtml(parsed.fileName)}</code> (${formatFileSize(parsed.fileBuffer.length)})`,
   ];
 
   const baseCaption = headerLines.join('\n');

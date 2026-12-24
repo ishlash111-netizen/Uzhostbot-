@@ -2,7 +2,7 @@ import { getSupabase } from '../lib/supabase.js';
 import { safeEqual } from '../lib/crypto.js';
 import { getAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
 import { calculateExtendedExpiry, formatMoney, getPlanConfig } from '../lib/plans.js';
-import { escapeHtml, sendMasterMessage } from '../lib/telegram.js';
+import { escapeHtml, sendBotSticker, sendMasterMessage } from '../lib/telegram.js';
 
 function extractAmountFromSms(smsText) {
   if (!smsText) return null;
@@ -111,16 +111,34 @@ export default async function handler(req, res) {
   const planCfg = getPlanConfig(payment.plan);
   const expiryStr = new Date(newExpiry).toLocaleDateString('uz-UZ');
 
+  const masterToken = String(process.env.MASTER_BOT_TOKEN || '').trim();
+  if (masterToken) {
+    await sendBotSticker(masterToken, payment.owner_tg_id, 'success');
+  }
+
   await sendMasterMessage(
     payment.owner_tg_id,
-    `To'lovingiz avtomatik tasdiqlandi!\n\nTarif: <b>${escapeHtml(planCfg.name)}</b>\nSumma: <b>${escapeHtml(formatMoney(payment.unique_amount))}</b>\nAmal qilish muddati: <b>${escapeHtml(expiryStr)}</b>`
+    [
+      "🎉 <b>To'lovingiz avtomatik tasdiqlandi!</b>",
+      "",
+      `💎 Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
+      `💰 Summa: <b>${escapeHtml(formatMoney(payment.unique_amount))}</b>`,
+      `📅 Amal qilish muddati: <b>${escapeHtml(expiryStr)}</b>`,
+      "",
+      "🚀 Barcha imkoniyatlar ochildi, marhamat foydalaning!",
+    ].join('\n')
   );
 
   const adminId = getAdminTgId();
   if (adminId) {
     await sendMasterMessage(
       adminId,
-      `<b>Avto-tasdiq (SMS)</b>\nFoydalanuvchi: <b>${escapeHtml(owner?.full_name || payment.owner_tg_id)}</b>\nTarif: ${escapeHtml(planCfg.name)}\nSumma: <b>${escapeHtml(formatMoney(payment.unique_amount))}</b>`
+      [
+        "⚡ <b>Avto-tasdiq (SMS)</b>",
+        `👤 Foydalanuvchi: <b>${escapeHtml(owner?.full_name || payment.owner_tg_id)}</b>`,
+        `💎 Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
+        `💰 Summa: <b>${escapeHtml(formatMoney(payment.unique_amount))}</b>`,
+      ].join('\n')
     );
   }
 

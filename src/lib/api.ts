@@ -105,6 +105,7 @@ export const api = {
   createPayment: (plan: 'pro' | 'business', billingCycle: BillingCycle) =>
     requestJson<{
       payment: PaymentItem;
+      reused?: boolean;
       payment_card: string;
       master_bot_username: string;
       instructions: string;
@@ -112,6 +113,25 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ plan, billing_cycle: billingCycle }),
     }),
+
+  getPaymentStatus: (paymentId: string) =>
+    requestJson<{ payment: PaymentItem }>(`/api/app/payments?id=${encodeURIComponent(paymentId)}`),
+
+  cancelPayment: (paymentId: string) =>
+    requestJson<{ ok: boolean; payment: PaymentItem }>('/api/app/payments', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'cancel', payment_id: paymentId }),
+    }),
+
+  uploadPaymentReceipt: (paymentId: string, file: File) => {
+    const form = new FormData();
+    form.append('payment_id', paymentId);
+    form.append('file', file);
+    return requestJson<{ ok: boolean; receipt_file_id: string }>('/api/app/payment-receipt', {
+      method: 'POST',
+      body: form,
+    });
+  },
 
   submitBotFile: (file: File, note: string) => {
     const form = new FormData();
@@ -131,23 +151,37 @@ export const api = {
     action:
       | 'approve_payment'
       | 'reject_payment'
+      | 'send_receipt_to_admin'
       | 'update_request_status'
       | 'toggle_ban'
       | 'grant_plan'
-      | 'delete_bot';
+      | 'toggle_bot'
+      | 'stop_all_bots'
+      | 'start_all_bots'
+      | 'delete_bot'
+      | 'send_dm'
+      | 'broadcast_all';
     payment_id?: string;
+    reason?: string;
     request_id?: string;
     status?: 'new' | 'reviewed' | 'done';
+    notify_user?: boolean;
     tg_user_id?: number;
     is_banned?: boolean;
     plan?: PlanId;
     days?: number;
     bot_id?: string;
+    is_active?: boolean;
+    text?: string;
+    target?: 'all' | 'registered' | 'paid' | 'free';
   }) =>
-    requestJson<{ ok: boolean }>('/api/app/admin', {
-      method: 'POST',
-      body: JSON.stringify(payload),
-    }),
+    requestJson<{ ok: boolean; total?: number; sent?: number; failed?: number; affected?: number }>(
+      '/api/app/admin',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    ),
 };
 
 export function formatMoneyUz(amount: number): string {

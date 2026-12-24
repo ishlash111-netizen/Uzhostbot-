@@ -149,12 +149,17 @@ export function BotsScreen({
       {/* Top Header */}
       <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_-2px_rgba(37,99,235,0.4)]">
             <Bot className="w-5 h-5" strokeWidth={2.2} />
           </div>
-          <span className="text-[20px] font-bold tracking-tight text-[#0F172A]">
-            BotHost Uz
-          </span>
+          <div>
+            <span className="text-[20px] font-bold tracking-tight text-[#0F172A] block leading-tight">
+              BotHost Uz
+            </span>
+            <span className="text-[11px] text-[#64748B] block">
+              Telegram Bot Hosting
+            </span>
+          </div>
         </div>
         <button
           type="button"
@@ -169,7 +174,7 @@ export function BotsScreen({
       {/* Plan Status Strip */}
       <section aria-label="Tarif holati">
         {user.is_expired ? (
-          <div className="bg-[#FEFCE8] border border-[#FACC15]/60 rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="bg-[#FEFCE8] border border-[#FACC15]/70 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
             <div className="flex items-center gap-2 min-w-0">
               <AlertTriangle className="w-4 h-4 text-[#CA8A04] shrink-0" />
               <span className="text-[13px] font-medium text-[#0F172A] leading-snug">
@@ -189,9 +194,9 @@ export function BotsScreen({
             <div className="flex items-center gap-2.5 min-w-0">
               <span
                 aria-hidden="true"
-                className="inline-block w-2 h-2 rounded-full bg-[#FACC15] shrink-0"
+                className="inline-block w-2.5 h-2.5 rounded-full bg-[#FACC15] ring-4 ring-[#FACC15]/20 shrink-0"
               />
-              <span className="text-[14px] text-[#0F172A] tabular-nums truncate">
+              <span className="text-[14px] font-medium text-[#0F172A] tabular-nums truncate">
                 {planLabel} • {user.days_left} kun qoldi
               </span>
             </div>
@@ -242,43 +247,57 @@ export function BotsScreen({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
-            {bots.map((bot) => (
-              <button
-                key={bot.id}
-                type="button"
-                onClick={() => {
-                  hapticLight();
-                  onOpenBot(bot);
-                }}
-                className="w-full text-left bg-white border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] active:bg-[#F1F5F9] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
-              >
-                <div className="flex flex-col gap-1 min-w-0">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="font-mono text-[13px] font-medium text-[#0F172A] truncate">
-                      @{bot.bot_username}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
-                        bot.is_active && !user.is_expired
-                          ? 'bg-[#DCFCE7] text-[#15803D]'
-                          : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]'
+            {bots.map((bot) => {
+              const active = bot.is_active && !user.is_expired;
+              return (
+                <button
+                  key={bot.id}
+                  type="button"
+                  onClick={() => {
+                    hapticLight();
+                    onOpenBot(bot);
+                  }}
+                  className="w-full text-left bg-white border border-[#E2E8F0] rounded-2xl p-3.5 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] active:scale-[0.99] transition-all shadow-[0_2px_8px_-4px_rgba(15,23,42,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-[14px] font-bold shrink-0 ${
+                        active
+                          ? 'bg-[#EEF0FF] text-[#2563EB]'
+                          : 'bg-[#F1F5F9] text-[#64748B]'
                       }`}
                     >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          bot.is_active && !user.is_expired ? 'bg-[#16A34A]' : 'bg-[#64748B]'
-                        }`}
-                      />
-                      {bot.is_active && !user.is_expired ? 'Faol' : "To'xtatilgan"}
-                    </span>
+                      {(bot.bot_name || bot.bot_username || 'B').slice(0, 1).toUpperCase()}
+                    </div>
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono text-[13px] font-semibold text-[#0F172A] truncate">
+                          @{bot.bot_username}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                            active
+                              ? 'bg-[#DCFCE7] text-[#15803D]'
+                              : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              active ? 'bg-[#16A34A] animate-pulse' : 'bg-[#64748B]'
+                            }`}
+                          />
+                          {active ? 'Faol' : "To'xtatilgan"}
+                        </span>
+                      </div>
+                      <p className="text-[12px] text-[#64748B] tabular-nums">
+                        {bot.users_count} foydalanuvchi • {bot.buttons_count} tugma
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-[13px] text-[#64748B] tabular-nums">
-                    {bot.users_count} foydalanuvchi • {bot.buttons_count} tugma
-                  </p>
-                </div>
-                <ChevronRight className="w-5 h-5 text-[#64748B] shrink-0" />
-              </button>
-            ))}
+                  <ChevronRight className="w-5 h-5 text-[#64748B] shrink-0" />
+                </button>
+              );
+            })}
           </div>
         )}
       </section>
@@ -347,9 +366,10 @@ export function BotsScreen({
           onClick={() => setSheetOpen(false)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-t-3xl border-t border-[#E2E8F0] p-5 pb-8 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-md bg-white rounded-t-3xl border-t border-[#E2E8F0] px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="w-10 h-1 rounded-full bg-[#CBD5E1] mx-auto" />
             <div className="flex items-center justify-between">
               <h2 className="text-[18px] font-bold text-[#0F172A]">
                 Yangi bot qo&apos;shish

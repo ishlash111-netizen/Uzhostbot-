@@ -172,9 +172,16 @@ export default async function handler(req, res) {
 
     const updates = {};
     if (typeof body.start_text === 'string') {
-      updates.start_text = body.start_text.trim().slice(0, 2000);
+      const trimmedStart = body.start_text.trim().slice(0, 2000);
+      if (!trimmedStart) {
+        return sendJson(res, 400, { error: "/start matni bo'sh bo'lishi mumkin emas" });
+      }
+      updates.start_text = trimmedStart;
     }
     if (typeof body.is_active === 'boolean') {
+      if (body.is_active && getEffectivePlan(owner).isExpired) {
+        return sendJson(res, 403, { error: "Obuna muddati tugagan. Botni yoqish uchun tarifni yangilang." });
+      }
       updates.is_active = body.is_active;
     }
 

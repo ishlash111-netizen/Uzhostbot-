@@ -11,10 +11,13 @@ import {
   Plus,
   Loader2,
   X,
+  Pencil,
+  ExternalLink,
+  Check,
 } from 'lucide-react';
 import type { BotButton, BotItem, UserProfile } from '../types';
 import { api, ApiError } from '../lib/api';
-import { hapticError, hapticLight, hapticSuccess } from '../lib/telegram';
+import { hapticError, hapticLight, hapticSuccess, openTelegramBotLink } from '../lib/telegram';
 
 interface BotDetailScreenProps {
   bot: BotItem;
@@ -50,6 +53,9 @@ export function BotDetailScreen({
   const [newLabel, setNewLabel] = useState('');
   const [newReply, setNewReply] = useState('');
   const [savingBtn, setSavingBtn] = useState(false);
+  const [editingBtnId, setEditingBtnId] = useState<string | null>(null);
+  const [editLabel, setEditLabel] = useState('');
+  const [editReply, setEditReply] = useState('');
 
   // Rassilka
   const [broadcastText, setBroadcastText] = useState('');
@@ -152,6 +158,26 @@ export function BotDetailScreen({
     }
   };
 
+  const handleSaveEditButton = async (id: string) => {
+    if (!editLabel.trim() || !editReply.trim()) {
+      onToast('error', 'Tugma nomi va javob matnini kiriting.');
+      return;
+    }
+    setSavingBtn(true);
+    try {
+      const res = await api.updateButton(id, editLabel.trim(), editReply.trim());
+      setButtons((prev) => prev.map((b) => (b.id === id ? res.button : b)));
+      setEditingBtnId(null);
+      hapticSuccess();
+      onToast('success', 'Tugma yangilandi.');
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : 'Tugmani yangilab bo‘lmadi.');
+    } finally {
+      setSavingBtn(false);
+    }
+  };
+
   const handleSendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!broadcastText.trim()) {
@@ -207,6 +233,14 @@ export function BotDetailScreen({
           <h1 className="font-mono text-[16px] font-semibold text-[#0F172A] truncate">
             @{bot.bot_username}
           </h1>
+          <button
+            type="button"
+            aria-label="Telegramda ochish"
+            onClick={() => openTelegramBotLink(bot.bot_username)}
+            className="w-7 h-7 rounded-lg bg-[#EEF0FF] text-[#2563EB] flex items-center justify-center shrink-0 hover:bg-[#E0E7FF]"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -404,24 +438,77 @@ export function BotDetailScreen({
                     {buttons.map((b) => (
                       <div
                         key={b.id}
-                        className="bg-white border border-[#E2E8F0] rounded-xl p-3 flex items-start justify-between gap-2"
+                        className="bg-white border border-[#E2E8F0] rounded-xl p-3 flex flex-col gap-2"
                       >
-                        <div className="min-w-0">
-                          <p className="text-[14px] font-semibold text-[#0F172A] truncate">
-                            {b.label}
-                          </p>
-                          <p className="text-[12px] text-[#64748B] line-clamp-2 mt-0.5">
-                            {b.reply_text}
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          aria-label="O'chirish"
-                          onClick={() => handleDeleteButton(b.id)}
-                          className="p-2 rounded-lg text-[#B91C1C] hover:bg-[#FEE2E2] shrink-0"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {editingBtnId === b.id ? (
+                          <div className="flex flex-col gap-2">
+                            <input
+                              type="text"
+                              value={editLabel}
+                              onChange={(e) => setEditLabel(e.target.value)}
+                              maxLength={64}
+                              className="w-full h-9 px-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                            />
+                            <textarea
+                              rows={2}
+                              value={editReply}
+                              onChange={(e) => setEditReply(e.target.value)}
+                              maxLength={3000}
+                              className="w-full p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setEditingBtnId(null)}
+                                className="h-8 px-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] font-semibold text-[#64748B]"
+                              >
+                                Bekor
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingBtn}
+                                onClick={() => handleSaveEditButton(b.id)}
+                                className="h-8 px-3 rounded-lg bg-[#2563EB] text-white text-[12px] font-semibold inline-flex items-center gap-1"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Saqlash</span>
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[14px] font-semibold text-[#0F172A] truncate">
+                                {b.label}
+                              </p>
+                              <p className="text-[12px] text-[#64748B] line-clamp-2 mt-0.5">
+                                {b.reply_text}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                aria-label="Tahrirlash"
+                                onClick={() => {
+                                  setEditingBtnId(b.id);
+                                  setEditLabel(b.label);
+                                  setEditReply(b.reply_text);
+                                }}
+                                className="p-2 rounded-lg text-[#2563EB] hover:bg-[#EEF0FF]"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="O'chirish"
+                                onClick={() => handleDeleteButton(b.id)}
+                                className="p-2 rounded-lg text-[#B91C1C] hover:bg-[#FEE2E2]"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>
@@ -435,14 +522,19 @@ export function BotDetailScreen({
                   Xabar @{bot.bot_username} botining barcha faol obunachilariga yuboriladi.
                   {user.effective_plan === 'free' && ' Free tarifida haftasiga 1 marta.'}
                 </p>
-                <textarea
-                  rows={4}
-                  value={broadcastText}
-                  onChange={(e) => setBroadcastText(e.target.value)}
-                  placeholder="Rassilka matnini yozing..."
-                  maxLength={3500}
-                  className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
-                />
+                <div className="flex flex-col gap-1">
+                  <textarea
+                    rows={4}
+                    value={broadcastText}
+                    onChange={(e) => setBroadcastText(e.target.value)}
+                    placeholder="Rassilka matnini yozing..."
+                    maxLength={3500}
+                    className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                  />
+                  <span className="text-[11px] text-[#64748B] text-right tabular-nums">
+                    {broadcastText.length} / 3500
+                  </span>
+                </div>
                 <button
                   type="submit"
                   disabled={sendingBroadcast}

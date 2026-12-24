@@ -1,16 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
   Bot,
   Check,
   FileCode2,
+  Gift,
+  Image as ImageIcon,
   Loader2,
   Lock,
+  Megaphone,
+  MessageSquare,
+  Pause,
+  Play,
+  RefreshCw,
+  Search,
+  Send,
+  Shield,
   Trash2,
   X,
 } from 'lucide-react';
-import type { AdminDashboardData, PlanId } from '../types';
+import type { AdminDashboardData, AdminUserItem, PlanId } from '../types';
 import { api, ApiError, formatDateUz, formatFileSize, formatMoneyUz } from '../lib/api';
 
 interface AdminPageProps {
@@ -18,7 +28,7 @@ interface AdminPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type AdminTab = 'payments' | 'requests' | 'users' | 'bots';
+type AdminTab = 'payments' | 'requests' | 'users' | 'bots' | 'broadcast';
 
 export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -26,6 +36,24 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   const [deniedMessage, setDeniedMessage] = useState<string | null>(null);
   const [tab, setTab] = useState<AdminTab>('payments');
   const [busyId, setBusyId] = useState<string | null>(null);
+
+  // Filters & Search
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'pending' | 'paid' | 'rejected'>('all');
+  const [userSearch, setUserSearch] = useState('');
+  const [botSearch, setBotSearch] = useState('');
+
+  // Modals
+  const [dmTarget, setDmTarget] = useState<{ tg_user_id: number; name: string } | null>(null);
+  const [dmText, setDmText] = useState('');
+  const [grantTarget, setGrantTarget] = useState<AdminUserItem | null>(null);
+  const [grantPlan, setGrantPlan] = useState<PlanId>('pro');
+  const [grantDays, setGrantDays] = useState<number>(30);
+  const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
+  const [rejectReason, setRejectReason] = useState('');
+
+  // Global broadcast
+  const [broadcastTarget, setBroadcastTarget] = useState<'all' | 'registered' | 'paid' | 'free'>('all');
+  const [broadcastText, setBroadcastText] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,15 +84,48 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   ) => {
     setBusyId(key);
     try {
-      await api.adminAction(payload);
+      const res = await api.adminAction(payload);
       onToast('success', successText);
       await load();
+      return res;
     } catch (err) {
       onToast('error', err instanceof ApiError ? err.message : 'Amal bajarilmadi.');
+      return null;
     } finally {
       setBusyId(null);
     }
   };
+
+  const filteredPayments = useMemo(() => {
+    if (!data) return [];
+    if (paymentFilter === 'all') return data.payments;
+    return data.payments.filter((p) => p.status === paymentFilter);
+  }, [data, paymentFilter]);
+
+  const filteredUsers = useMemo(() => {
+    if (!data) return [];
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return data.users;
+    return data.users.filter(
+      (u) =>
+        u.full_name.toLowerCase().includes(q) ||
+        String(u.tg_user_id).includes(q) ||
+        (u.username || '').toLowerCase().includes(q) ||
+        (u.phone || '').toLowerCase().includes(q)
+    );
+  }, [data, userSearch]);
+
+  const filteredBots = useMemo(() => {
+    if (!data) return [];
+    const q = botSearch.trim().toLowerCase();
+    if (!q) return data.bots;
+    return data.bots.filter(
+      (b) =>
+        b.bot_username.toLowerCase().includes(q) ||
+        (b.owners?.full_name || '').toLowerCase().includes(q) ||
+        String(b.owner_tg_id).includes(q)
+    );
+  }, [data, botSearch]);
 
   if (loading) {
     return (
@@ -102,7 +163,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
 
   return (
     <div className="min-h-screen w-full bg-white">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 flex flex-col gap-5">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 pb-12 flex flex-col gap-5">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
@@ -114,16 +175,20 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
-              <h1 className="text-[20px] font-bold text-[#0F172A]">Admin panel</h1>
-              <p className="text-[12px] text-[#64748B]">BotHost Uz boshqaruvi</p>
+              <div className="flex items-center gap-1.5">
+                <Shield className="w-4 h-4 text-[#2563EB]" />
+                <h1 className="text-[20px] font-bold text-[#0F172A]">Admin panel</h1>
+              </div>
+              <p className="text-[12px] text-[#64748B]">BotHost Uz to&apos;liq boshqaruvi</p>
             </div>
           </div>
           <button
             type="button"
             onClick={load}
-            className="h-9 px-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9]"
+            className="h-9 px-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] inline-flex items-center gap-1.5"
           >
-            Yangilash
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Yangilash</span>
           </button>
         </header>
 
@@ -163,6 +228,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               { id: 'requests', label: `Fayllar (${data.stats.new_requests_count})` },
               { id: 'users', label: `Foydalanuvchilar (${data.stats.users_count})` },
               { id: 'bots', label: `Botlar (${data.stats.bots_count})` },
+              { id: 'broadcast', label: 'Xabar berish' },
             ] as const
           ).map((item) => (
             <button
@@ -183,12 +249,36 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
         {/* Payments */}
         {tab === 'payments' && (
           <div className="flex flex-col gap-3">
-            {data.payments.length === 0 ? (
+            <div className="flex items-center gap-1.5 overflow-x-auto">
+              {(
+                [
+                  { id: 'all', label: 'Barchasi' },
+                  { id: 'pending', label: 'Kutilmoqda' },
+                  { id: 'paid', label: 'Tasdiqlangan' },
+                  { id: 'rejected', label: 'Rad etilgan' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setPaymentFilter(f.id)}
+                  className={`h-8 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap border ${
+                    paymentFilter === f.id
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-white text-[#64748B] border-[#E2E8F0]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {filteredPayments.length === 0 ? (
               <p className="text-[14px] text-[#64748B] text-center py-10">
                 To&apos;lovlar yo&apos;q.
               </p>
             ) : (
-              data.payments.map((p) => (
+              filteredPayments.map((p) => (
                 <div
                   key={p.id}
                   className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -211,54 +301,71 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                     </p>
                   </div>
 
-                  {p.status === 'pending' ? (
-                    <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    {p.receipt_file_id && (
                       <button
                         type="button"
-                        disabled={busyId === p.id}
+                        disabled={busyId === `rcpt-${p.id}`}
                         onClick={() =>
                           runAction(
-                            p.id,
-                            { action: 'approve_payment', payment_id: p.id },
-                            "To'lov tasdiqlandi."
+                            `rcpt-${p.id}`,
+                            { action: 'send_receipt_to_admin', payment_id: p.id },
+                            'Chek botingizga yuborildi.'
                           )
                         }
-                        className="h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-1"
+                        className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1"
                       >
-                        <Check className="w-4 h-4" />
-                        <span>Tasdiqlash</span>
+                        <ImageIcon className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <span>Chek</span>
                       </button>
-                      <button
-                        type="button"
-                        disabled={busyId === p.id}
-                        onClick={() =>
-                          runAction(
-                            p.id,
-                            { action: 'reject_payment', payment_id: p.id },
-                            "To'lov rad etildi."
-                          )
-                        }
-                        className="h-9 px-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-[13px] font-semibold inline-flex items-center gap-1"
+                    )}
+
+                    {p.status === 'pending' ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === p.id}
+                          onClick={() =>
+                            runAction(
+                              p.id,
+                              { action: 'approve_payment', payment_id: p.id },
+                              "To'lov tasdiqlandi."
+                            )
+                          }
+                          className="h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-1"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>Tasdiqlash</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === p.id}
+                          onClick={() => {
+                            setRejectTargetId(p.id);
+                            setRejectReason('');
+                          }}
+                          className="h-9 px-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-[13px] font-semibold inline-flex items-center gap-1"
+                        >
+                          <X className="w-4 h-4" />
+                          <span>Rad</span>
+                        </button>
+                      </>
+                    ) : (
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[12px] font-semibold ${
+                          p.status === 'paid'
+                            ? 'bg-[#DCFCE7] text-[#15803D]'
+                            : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]'
+                        }`}
                       >
-                        <X className="w-4 h-4" />
-                        <span>Rad</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[12px] font-semibold self-start sm:self-center ${
-                        p.status === 'paid'
-                          ? 'bg-[#DCFCE7] text-[#15803D]'
-                          : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]'
-                      }`}
-                    >
-                      {p.status === 'paid'
-                        ? 'Tasdiqlangan'
-                        : p.status === 'rejected'
-                        ? 'Rad etilgan'
-                        : 'Muddati tugagan'}
-                    </span>
-                  )}
+                        {p.status === 'paid'
+                          ? 'Tasdiqlangan'
+                          : p.status === 'rejected'
+                          ? 'Rad etilgan'
+                          : 'Muddati tugagan'}
+                      </span>
+                    )}
+                  </div>
                 </div>
               ))
             )}
@@ -278,7 +385,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                   key={r.id}
                   className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-2.5"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="flex items-start gap-2.5 min-w-0">
                       <FileCode2 className="w-5 h-5 text-[#2563EB] shrink-0 mt-0.5" />
                       <div className="min-w-0">
@@ -291,26 +398,45 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                         </p>
                       </div>
                     </div>
-                    <select
-                      value={r.status || 'new'}
-                      disabled={busyId === r.id}
-                      onChange={(e) =>
-                        runAction(
-                          r.id,
-                          {
-                            action: 'update_request_status',
-                            request_id: r.id,
-                            status: e.target.value as 'new' | 'reviewed' | 'done',
-                          },
-                          'Ariza holati yangilandi.'
-                        )
-                      }
-                      className="h-9 px-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] font-semibold text-[#0F172A]"
-                    >
-                      <option value="new">Yangi</option>
-                      <option value="reviewed">Ko&apos;rilmoqda</option>
-                      <option value="done">Tayyor</option>
-                    </select>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {r.owner_tg_id && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDmTarget({
+                              tg_user_id: Number(r.owner_tg_id),
+                              name: r.owners?.full_name || String(r.owner_tg_id),
+                            });
+                            setDmText('');
+                          }}
+                          className="h-9 px-2.5 rounded-xl bg-[#EEF0FF] text-[#2563EB] text-[12px] font-semibold inline-flex items-center gap-1"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          <span>Xabar</span>
+                        </button>
+                      )}
+                      <select
+                        value={r.status || 'new'}
+                        disabled={busyId === r.id}
+                        onChange={(e) =>
+                          runAction(
+                            r.id,
+                            {
+                              action: 'update_request_status',
+                              request_id: r.id,
+                              status: e.target.value as 'new' | 'reviewed' | 'done',
+                              notify_user: true,
+                            },
+                            'Ariza holati yangilandi va foydalanuvchiga xabar berildi.'
+                          )
+                        }
+                        className="h-9 px-2.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[12px] font-semibold text-[#0F172A]"
+                      >
+                        <option value="new">Yangi</option>
+                        <option value="reviewed">Ko&apos;rilmoqda</option>
+                        <option value="done">Tayyor</option>
+                      </select>
+                    </div>
                   </div>
                   {r.note && (
                     <p className="text-[13px] text-[#475569] bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl p-3">
@@ -326,7 +452,18 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
         {/* Users */}
         {tab === 'users' && (
           <div className="flex flex-col gap-3">
-            {data.users.map((u) => (
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="Ism, username, telefon yoki TG ID bo'yicha qidirish..."
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+              />
+            </div>
+
+            {filteredUsers.map((u) => (
               <div
                 key={u.tg_user_id}
                 className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -354,22 +491,26 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
-                    disabled={busyId === `pro-${u.tg_user_id}`}
-                    onClick={() =>
-                      runAction(
-                        `pro-${u.tg_user_id}`,
-                        {
-                          action: 'grant_plan',
-                          tg_user_id: u.tg_user_id,
-                          plan: 'pro' as PlanId,
-                          days: 30,
-                        },
-                        'Pro 30 kun berildi.'
-                      )
-                    }
-                    className="h-9 px-3 rounded-xl bg-[#EEF0FF] text-[#2563EB] text-[12px] font-semibold"
+                    onClick={() => {
+                      setGrantTarget(u);
+                      setGrantPlan('pro');
+                      setGrantDays(30);
+                    }}
+                    className="h-9 px-3 rounded-xl bg-[#EEF0FF] text-[#2563EB] text-[12px] font-semibold inline-flex items-center gap-1"
                   >
-                    +30 kun Pro
+                    <Gift className="w-3.5 h-3.5" />
+                    <span>Tarif berish</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDmTarget({ tg_user_id: u.tg_user_id, name: u.full_name });
+                      setDmText('');
+                    }}
+                    className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1"
+                  >
+                    <MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <span>Xabar</span>
                   </button>
                   <button
                     type="button"
@@ -385,7 +526,11 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                         u.is_banned ? 'Blokdan chiqarildi.' : 'Foydalanuvchi bloklandi.'
                       )
                     }
-                    className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1"
+                    className={`h-9 px-3 rounded-xl border text-[12px] font-semibold inline-flex items-center gap-1 ${
+                      u.is_banned
+                        ? 'bg-[#DCFCE7] border-[#86EFAC] text-[#15803D]'
+                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#B91C1C]'
+                    }`}
                   >
                     <Ban className="w-3.5 h-3.5" />
                     <span>{u.is_banned ? 'Ochish' : 'Bloklash'}</span>
@@ -399,50 +544,410 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
         {/* Bots */}
         {tab === 'bots' && (
           <div className="flex flex-col gap-3">
-            {data.bots.length === 0 ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={botSearch}
+                  onChange={(e) => setBotSearch(e.target.value)}
+                  placeholder="Bot username yoki egasi bo'yicha qidirish..."
+                  className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                />
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={busyId === 'stop-all'}
+                  onClick={() =>
+                    runAction(
+                      'stop-all',
+                      { action: 'stop_all_bots' },
+                      "Barcha faol botlar vaqtincha to'xtatildi."
+                    )
+                  }
+                  className="h-10 px-3 rounded-xl bg-[#FEFCE8] border border-[#FACC15] text-[#854D0E] text-[12px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Pause className="w-3.5 h-3.5" />
+                  <span>Hammasini to&apos;xtatish</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={busyId === 'start-all'}
+                  onClick={() =>
+                    runAction(
+                      'start-all',
+                      { action: 'start_all_bots' },
+                      'Barcha botlar qayta faollashtirildi.'
+                    )
+                  }
+                  className="h-10 px-3 rounded-xl bg-[#DCFCE7] border border-[#86EFAC] text-[#15803D] text-[12px] font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  <span>Hammasini yoqish</span>
+                </button>
+              </div>
+            </div>
+
+            {filteredBots.length === 0 ? (
               <p className="text-[14px] text-[#64748B] text-center py-10">
                 Ulangan botlar yo&apos;q.
               </p>
             ) : (
-              data.bots.map((b) => (
+              filteredBots.map((b) => (
                 <div
                   key={b.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-3"
+                  className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Bot className="w-5 h-5 text-[#2563EB] shrink-0" />
                     <div className="min-w-0">
-                      <p className="font-mono text-[14px] font-semibold text-[#0F172A] truncate">
-                        @{b.bot_username}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-mono text-[14px] font-semibold text-[#0F172A] truncate">
+                          @{b.bot_username}
+                        </p>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            b.is_active
+                              ? 'bg-[#DCFCE7] text-[#15803D]'
+                              : 'bg-[#F1F5F9] text-[#64748B]'
+                          }`}
+                        >
+                          {b.is_active ? 'Faol' : "To'xtatilgan"}
+                        </span>
+                      </div>
                       <p className="text-[12px] text-[#64748B]">
-                        Egasi: {b.owners?.full_name || b.owner_tg_id} •{' '}
-                        {b.is_active ? 'Faol' : "To'xtatilgan"}
+                        Egasi: {b.owners?.full_name || b.owner_tg_id} • ID: {b.owner_tg_id}
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busyId === b.id}
-                    aria-label="Botni o'chirish"
-                    onClick={() =>
-                      runAction(
-                        b.id,
-                        { action: 'delete_bot', bot_id: b.id },
-                        `@${b.bot_username} o'chirildi.`
-                      )
-                    }
-                    className="h-9 px-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-[12px] font-semibold inline-flex items-center gap-1 shrink-0"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                    <span>O&apos;chirish</span>
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyId === `tog-${b.id}`}
+                      onClick={() =>
+                        runAction(
+                          `tog-${b.id}`,
+                          { action: 'toggle_bot', bot_id: b.id, is_active: !b.is_active },
+                          b.is_active ? `@${b.bot_username} to'xtatildi.` : `@${b.bot_username} yoqildi.`
+                        )
+                      }
+                      className={`h-9 px-3 rounded-xl border text-[12px] font-semibold inline-flex items-center gap-1 ${
+                        b.is_active
+                          ? 'bg-[#FEFCE8] border-[#FACC15] text-[#854D0E]'
+                          : 'bg-[#DCFCE7] border-[#86EFAC] text-[#15803D]'
+                      }`}
+                    >
+                      {b.is_active ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                      <span>{b.is_active ? "To'xtatish" : 'Yoqish'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === b.id}
+                      aria-label="Botni o'chirish"
+                      onClick={() =>
+                        runAction(
+                          b.id,
+                          { action: 'delete_bot', bot_id: b.id },
+                          `@${b.bot_username} o'chirildi.`
+                        )
+                      }
+                      className="h-9 px-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-[12px] font-semibold inline-flex items-center gap-1"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>O&apos;chirish</span>
+                    </button>
+                  </div>
                 </div>
               ))
             )}
           </div>
         )}
+
+        {/* Global Broadcast */}
+        {tab === 'broadcast' && (
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 flex flex-col gap-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#2563EB] flex items-center justify-center">
+                <Megaphone className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-[16px] font-bold text-[#0F172A]">
+                  Umumiy xabar yuborish
+                </h2>
+                <p className="text-[12px] text-[#64748B]">
+                  Platforma foydalanuvchilariga asosiy bot orqali xabar jo&apos;natish
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[13px] font-semibold text-[#0F172A]">
+                Qabul qiluvchilar
+              </label>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {(
+                  [
+                    { id: 'all', label: 'Barchaga' },
+                    { id: 'registered', label: "Ro'yxatdan o'tganlar" },
+                    { id: 'paid', label: 'Pro / Biznes' },
+                    { id: 'free', label: 'Free tarif' },
+                  ] as const
+                ).map((t) => (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setBroadcastTarget(t.id)}
+                    className={`h-9 px-3 rounded-xl text-[12px] font-semibold border transition-colors ${
+                      broadcastTarget === t.id
+                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
+                    }`}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[13px] font-semibold text-[#0F172A]">
+                Xabar matni
+              </label>
+              <textarea
+                rows={5}
+                maxLength={3500}
+                value={broadcastText}
+                onChange={(e) => setBroadcastText(e.target.value)}
+                placeholder="Yangilik, aksiyalar yoki texnik xabar matnini yozing..."
+                className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+              />
+              <span className="text-[11px] text-[#64748B] text-right tabular-nums">
+                {broadcastText.length} / 3500
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={busyId === 'broadcast-all' || !broadcastText.trim()}
+              onClick={async () => {
+                const res = await runAction(
+                  'broadcast-all',
+                  { action: 'broadcast_all', target: broadcastTarget, text: broadcastText.trim() },
+                  'Xabarnoma yuborildi.'
+                );
+                if (res?.ok) {
+                  onToast(
+                    'success',
+                    `Yuborildi: ${res.sent ?? 0} ta • Xato: ${res.failed ?? 0} ta`
+                  );
+                  setBroadcastText('');
+                }
+              }}
+              className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
+            >
+              {busyId === 'broadcast-all' ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              <span>Barchaga yuborish</span>
+            </button>
+          </div>
+        )}
       </div>
+
+      {/* Direct Message Modal */}
+      {dmTarget && (
+        <div
+          className="fixed inset-0 z-[80] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setDmTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-[17px] font-bold text-[#0F172A]">
+                Xabar: {dmTarget.name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setDmTarget(null)}
+                className="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              rows={4}
+              value={dmText}
+              onChange={(e) => setDmText(e.target.value)}
+              placeholder="Foydalanuvchiga xabar yozing..."
+              maxLength={3500}
+              className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+            />
+            <button
+              type="button"
+              disabled={busyId === 'dm' || !dmText.trim()}
+              onClick={async () => {
+                const res = await runAction(
+                  'dm',
+                  { action: 'send_dm', tg_user_id: dmTarget.tg_user_id, text: dmText.trim() },
+                  'Xabar yuborildi.'
+                );
+                if (res?.ok) setDmTarget(null);
+              }}
+              className="w-full h-11 rounded-2xl bg-[#2563EB] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              <Send className="w-4 h-4" />
+              <span>Yuborish</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Grant Plan Modal */}
+      {grantTarget && (
+        <div
+          className="fixed inset-0 z-[80] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setGrantTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-[17px] font-bold text-[#0F172A]">
+                Tarif berish: {grantTarget.full_name}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setGrantTarget(null)}
+                className="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {(['free', 'pro', 'business'] as PlanId[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setGrantPlan(p)}
+                  className={`h-10 rounded-xl text-[13px] font-semibold border uppercase ${
+                    grantPlan === p
+                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-[#64748B]">Muddat (kun)</label>
+              <div className="grid grid-cols-4 gap-2">
+                {[7, 30, 90, 365].map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    onClick={() => setGrantDays(d)}
+                    className={`h-9 rounded-xl text-[12px] font-semibold border ${
+                      grantDays === d
+                        ? 'bg-[#EEF0FF] text-[#2563EB] border-[#2563EB]'
+                        : 'bg-white text-[#0F172A] border-[#E2E8F0]'
+                    }`}
+                  >
+                    {d} kun
+                  </button>
+                ))}
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={3650}
+                value={grantDays}
+                onChange={(e) => setGrantDays(Math.max(1, Number(e.target.value) || 1))}
+                className="w-full h-10 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] font-mono mt-1"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={busyId === 'grant'}
+              onClick={async () => {
+                const res = await runAction(
+                  'grant',
+                  {
+                    action: 'grant_plan',
+                    tg_user_id: grantTarget.tg_user_id,
+                    plan: grantPlan,
+                    days: grantDays,
+                  },
+                  `${grantPlan.toUpperCase()} (${grantDays} kun) berildi.`
+                );
+                if (res?.ok) setGrantTarget(null);
+              }}
+              className="w-full h-11 rounded-2xl bg-[#2563EB] text-white text-[14px] font-semibold disabled:opacity-60"
+            >
+              Faollashtirish
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Reject Payment Reason Modal */}
+      {rejectTargetId && (
+        <div
+          className="fixed inset-0 z-[80] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => setRejectTargetId(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-[17px] font-bold text-[#0F172A]">
+                To&apos;lovni rad etish
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRejectTargetId(null)}
+                className="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <textarea
+              rows={3}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              placeholder="Sabab yozing (ixtiyoriy, masalan: summa mos kelmadi)..."
+              maxLength={500}
+              className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+            />
+            <button
+              type="button"
+              disabled={busyId === 'reject-modal'}
+              onClick={async () => {
+                const res = await runAction(
+                  'reject-modal',
+                  {
+                    action: 'reject_payment',
+                    payment_id: rejectTargetId,
+                    reason: rejectReason.trim(),
+                  },
+                  "To'lov rad etildi."
+                );
+                if (res?.ok) setRejectTargetId(null);
+              }}
+              className="w-full h-11 rounded-2xl bg-[#DC2626] text-white text-[14px] font-semibold disabled:opacity-60"
+            >
+              Rad etish
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

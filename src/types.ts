@@ -56,6 +56,7 @@ export interface PaymentItem {
   base_amount: number;
   unique_amount: number;
   status: 'pending' | 'paid' | 'rejected' | 'expired';
+  receipt_file_id?: string | null;
   expires_at: string;
   paid_at: string | null;
   created_at: string;

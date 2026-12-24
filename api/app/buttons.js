@@ -117,6 +117,10 @@ export default async function handler(req, res) {
       updates.sort_order = body.sort_order;
     }
 
+    if (Object.keys(updates).length === 0) {
+      return sendJson(res, 400, { error: "Yangilanadigan ma'lumot yo'q" });
+    }
+
     const { data: updated, error } = await supabase
       .from('buttons')
       .update(updates)

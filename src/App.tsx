@@ -205,7 +205,11 @@ export default function App() {
         ) : activeTab === 'guide' ? (
           <GuideScreen />
         ) : (
-          <ProfileScreen user={user} payments={payments} />
+          <ProfileScreen
+            user={user}
+            payments={payments}
+            onOpenAdmin={() => navigate('/admin')}
+          />
         )}
       </main>
 
