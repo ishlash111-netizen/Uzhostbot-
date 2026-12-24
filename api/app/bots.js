@@ -71,6 +71,13 @@ export default async function handler(req, res) {
       return sendJson(res, 400, { error: "Bot token formati noto'g'ri. @BotFather dan olingan tokenni kiriting." });
     }
 
+    const masterToken = String(process.env.MASTER_BOT_TOKEN || '').trim();
+    if (masterToken && rawToken === masterToken) {
+      return sendJson(res, 400, {
+        error: "Asosiy platforma botini konstruktorga ulab bo'lmaydi. @BotFather dan boshqa bot yarating.",
+      });
+    }
+
     const { count: currentCount } = await supabase
       .from('bots')
       .select('id', { count: 'exact', head: true })
@@ -89,6 +96,16 @@ export default async function handler(req, res) {
 
     const botUsername = meRes.result.username;
     const botName = meRes.result.first_name || botUsername;
+
+    const masterUsername = String(process.env.MASTER_BOT_USERNAME || '')
+      .trim()
+      .replace(/^@/, '')
+      .toLowerCase();
+    if (masterUsername && botUsername.toLowerCase() === masterUsername) {
+      return sendJson(res, 400, {
+        error: "Asosiy platforma botini konstruktorga ulab bo'lmaydi. Boshqa bot tokenini kiriting.",
+      });
+    }
 
     const { data: existingBot } = await supabase
       .from('bots')
