@@ -1,7 +1,7 @@
 import Busboy from 'busboy';
 import { authenticateRequest, getAdminTgId, handleCors, sendJson } from '../../lib/auth.js';
 import { getPlanConfig } from '../../lib/plans.js';
-import { escapeHtml, sendDocumentBuffer } from '../../lib/telegram.js';
+import { escapeHtml, sendDocumentBuffer, sendMessage } from '../../lib/telegram.js';
 
 export const config = {
   api: {
@@ -89,15 +89,16 @@ export default async function handler(req, res) {
   }
 
   const adminId = getAdminTgId();
-  const masterToken = process.env.MASTER_BOT_TOKEN;
+  const masterToken = String(process.env.MASTER_BOT_TOKEN || '').trim();
   if (!adminId || !masterToken) {
-    return sendJson(res, 500, { error: 'Admin yoki asosiy bot sozlanmagan' });
+    return sendJson(res, 500, { error: 'ADMIN_TG_ID yoki MASTER_BOT_TOKEN sozlanmagan' });
   }
 
   let parsed;
   try {
     parsed = await parseMultipart(req);
-  } catch {
+  } catch (parseErr) {
+    console.error('submit-file multipart parse error:', parseErr);
     return sendJson(res, 400, { error: "Faylni o'qib bo'lmadi. Iltimos, qayta urinib ko'ring." });
   }
 
@@ -119,7 +120,7 @@ export default async function handler(req, res) {
   const planCfg = getPlanConfig(owner.plan);
   const dateStr = new Date().toLocaleString('uz-UZ', { timeZone: 'Asia/Tashkent' });
 
-  const captionLines = [
+  const headerLines = [
     "<b>Yangi bot fayli arizasi</b>",
     `Ism: <b>${escapeHtml(owner.full_name)}</b>`,
     `Username: ${owner.username ? `@${escapeHtml(owner.username)}` : "yo'q"}`,
@@ -130,23 +131,48 @@ export default async function handler(req, res) {
     `Fayl: <code>${escapeHtml(parsed.fileName)}</code> (${formatFileSize(parsed.fileBuffer.length)})`,
   ];
 
+  const baseCaption = headerLines.join('\n');
+  let caption = baseCaption;
+  let sendNoteSeparately = false;
+
   if (parsed.note) {
-    captionLines.push(`\n<b>Shart / sharh:</b>\n${escapeHtml(parsed.note)}`);
+    const escapedNote = escapeHtml(parsed.note);
+    const fullCaption = `${baseCaption}\n\n<b>Shart / sharh:</b>\n${escapedNote}`;
+    if (fullCaption.length <= 1020) {
+      caption = fullCaption;
+    } else {
+      caption = `${baseCaption}\n\n<i>Shart / sharh quyidagi xabarda to'liq yuborildi.</i>`;
+      sendNoteSeparately = true;
+    }
   }
 
+  // Faqat ADMIN_TG_ID ga yuboriladi (diskda saqlanmaydi)
   const tgRes = await sendDocumentBuffer(
     masterToken,
     adminId,
     parsed.fileBuffer,
     parsed.fileName,
     parsed.mimeType,
-    captionLines.join('\n').slice(0, 1020)
+    caption
   );
 
   if (!tgRes.ok) {
+    console.error('sendDocument to admin failed:', tgRes);
+    const reason =
+      tgRes.error_code === 400 && String(tgRes.description || '').toLowerCase().includes('chat not found')
+        ? "Admin hali asosiy botga /start bosmagan."
+        : tgRes.description || 'Telegram xatoligi';
     return sendJson(res, 502, {
-      error: "Faylni adminga yuborishda xatolik yuz berdi. Keyinroq qayta urinib ko'ring.",
+      error: `Faylni adminga yuborishda xatolik: ${reason}`,
     });
+  }
+
+  if (sendNoteSeparately && parsed.note) {
+    await sendMessage(
+      masterToken,
+      adminId,
+      `<b>Shart / sharh (TG ID: <code>${owner.tg_user_id}</code>, fayl: <code>${escapeHtml(parsed.fileName)}</code>):</b>\n\n${escapeHtml(parsed.note)}`
+    );
   }
 
   // Bazaga faqat metadata saqlanadi (faylning o'zi saqlanmaydi)
@@ -163,6 +189,7 @@ export default async function handler(req, res) {
     .single();
 
   if (insertError) {
+    console.error('bot_requests insert error:', insertError);
     return sendJson(res, 500, { error: "Fayl yuborildi, ammo metadata saqlanmadi" });
   }
 

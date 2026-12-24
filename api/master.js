@@ -54,10 +54,17 @@ export default async function handler(req, res) {
       }
       const webhookUrl = `${getAppUrl()}/api/master`;
       try {
-        const [meRes, hookRes, infoRes, dbCheck] = await Promise.all([
+        const [meRes, hookRes, infoRes, menuRes, dbCheck] = await Promise.all([
           getMe(token),
           setWebhook(token, webhookUrl, expectedSecret),
           callTelegram(token, 'getWebhookInfo'),
+          callTelegram(token, 'setChatMenuButton', {
+            menu_button: {
+              type: 'web_app',
+              text: 'BotHost Uz',
+              web_app: { url: getAppUrl() },
+            },
+          }),
           checkDatabaseOk(),
         ]);
         return sendJson(res, 200, {
@@ -67,6 +74,7 @@ export default async function handler(req, res) {
           get_me_error: meRes.ok ? null : meRes.description || 'Token xato',
           set_webhook_ok: Boolean(hookRes.ok),
           set_webhook_error: hookRes.ok ? null : hookRes.description || 'Webhook ulanmadi',
+          menu_button_ok: Boolean(menuRes?.ok),
           webhook_url: infoRes.result?.url || null,
           pending_update_count: infoRes.result?.pending_update_count ?? null,
           last_error_message: infoRes.result?.last_error_message || null,
@@ -173,22 +181,23 @@ export default async function handler(req, res) {
     }
 
     // 1. /admin buyrug'i — faqat ADMIN_TG_ID uchun
-    if (text === '/admin' || text.startsWith('/admin ')) {
+    if (/^\/admin(@\w+)?(\s|$)/i.test(text)) {
       if (!isAdminTgId(senderId)) {
         await sendMessage(token, chatId, "Bu bo'lim faqat platforma administratori uchun yopiq.");
         return sendJson(res, 200, { ok: true });
       }
+      const adminUrl = `${getAppUrl()}/admin`;
       await sendMessage(
         token,
         chatId,
-        "<b>BotHost Uz — Admin panel</b>\nQuyidagi tugma orqali boshqaruv panelini oching:",
+        `<b>BotHost Uz — Admin panel</b>\n\nBoshqaruv panelini quyidagi tugma orqali oching:\n${escapeHtml(adminUrl)}`,
         {
           reply_markup: {
             inline_keyboard: [
               [
                 {
                   text: 'Admin panelni ochish',
-                  web_app: { url: `${getAppUrl()}/admin` },
+                  web_app: { url: adminUrl },
                 },
               ],
             ],
@@ -252,7 +261,8 @@ export default async function handler(req, res) {
     }
 
     // 3. /start buyrug'i
-    if (text === '/start' || text.startsWith('/start ')) {
+    if (/^\/start(@\w+)?(\s|$)/i.test(text)) {
+      const appUrl = getAppUrl();
       if (!owner?.is_registered) {
         await sendMessage(
           token,
@@ -273,25 +283,29 @@ export default async function handler(req, res) {
             },
           }
         );
-      } else {
-        await sendMessage(
-          token,
-          chatId,
-          `Xush kelibsiz, <b>${escapeHtml(fullName)}</b>!\nBotlaringizni boshqarish, tariflarni ko'rish yoki tayyor bot faylini yuborish uchun Mini Appni oching:`,
-          {
-            reply_markup: {
-              inline_keyboard: [
-                [
-                  {
-                    text: 'BotHost Uz — Ochish',
-                    web_app: { url: getAppUrl() },
-                  },
-                ],
-              ],
-            },
-          }
-        );
       }
+
+      const welcomeHint = isAdminTgId(senderId)
+        ? "\n\nAdmin panel uchun <code>/admin</code> buyrug'ini yuboring."
+        : '';
+
+      await sendMessage(
+        token,
+        chatId,
+        `Xush kelibsiz, <b>${escapeHtml(fullName)}</b>!\nBotlaringizni boshqarish, tariflarni ko'rish yoki tayyor bot faylini yuborish uchun Mini Appni oching:${welcomeHint}`,
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [
+                {
+                  text: 'BotHost Uz — Ochish',
+                  web_app: { url: appUrl },
+                },
+              ],
+            ],
+          },
+        }
+      );
       return sendJson(res, 200, { ok: true });
     }
 
