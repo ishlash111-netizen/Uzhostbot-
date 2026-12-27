@@ -415,11 +415,11 @@ export function PlansScreen({
       {activePayment && typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
+            className="fixed inset-0 z-[70] bg-[#191B24]/35 backdrop-blur-xs flex items-end justify-center mac-backdrop-enter"
             onClick={() => setActivePayment(null)}
           >
             <div
-              className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[92vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
+              className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[92vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)] mac-sheet-enter"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />

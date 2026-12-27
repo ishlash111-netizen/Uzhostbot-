@@ -11,6 +11,7 @@ export const config = {
 
 const MAX_FILE_SIZE = 15 * 1024 * 1024; // 15 MB
 const ALLOWED_EXTENSIONS = new Set(['.py', '.js', '.zip', '.txt', '.json']);
+const BOT_TOKEN_REGEX = /^\d{5,15}:[A-Za-z0-9_-]{20,}$/;
 
 function getExtension(fileName) {
   const idx = String(fileName || '').lastIndexOf('.');
@@ -37,6 +38,7 @@ function parseMultipart(req) {
     });
 
     let note = '';
+    let botToken = '';
     let fileBuffer = null;
     let fileName = '';
     let mimeType = 'application/octet-stream';
@@ -45,6 +47,8 @@ function parseMultipart(req) {
     busboy.on('field', (name, value) => {
       if (name === 'note') {
         note = String(value || '').trim().slice(0, 1000);
+      } else if (name === 'bot_token') {
+        botToken = String(value || '').trim().slice(0, 120);
       }
     });
 
@@ -67,7 +71,7 @@ function parseMultipart(req) {
 
     busboy.on('error', reject);
     busboy.on('finish', () => {
-      resolve({ note, fileBuffer, fileName, mimeType, truncated });
+      resolve({ note, botToken, fileBuffer, fileName, mimeType, truncated });
     });
 
     req.pipe(busboy);
@@ -114,6 +118,12 @@ export default async function handler(req, res) {
   if (!ALLOWED_EXTENSIONS.has(ext)) {
     return sendJson(res, 400, {
       error: "Ruxsat etilgan formatlar: .py, .js, .zip, .txt, .json",
+    });
+  }
+
+  if (parsed.botToken && !BOT_TOKEN_REGEX.test(parsed.botToken)) {
+    return sendJson(res, 400, {
+      error: "Bot token formati noto'g'ri. Masalan: 1234567890:AAH...",
     });
   }
 
@@ -181,6 +191,26 @@ export default async function handler(req, res) {
           masterToken,
           aid,
           `<b>Shart / sharh (TG ID: <code>${owner.tg_user_id}</code>, fayl: <code>${escapeHtml(parsed.fileName)}</code>):</b>\n\n${escapeHtml(parsed.note)}`
+        )
+      )
+    );
+  }
+
+  // Bot token bazaga saqlanmaydi — faqat Telegram orqali adminga yuboriladi
+  if (parsed.botToken) {
+    await Promise.allSettled(
+      adminIds.map((aid) =>
+        sendMessage(
+          masterToken,
+          aid,
+          [
+            "🔑 <b>Fayl bilan yuborilgan Bot Token</b>",
+            `👤 ${escapeHtml(owner.full_name)} (ID: <code>${owner.tg_user_id}</code>)`,
+            `📦 Fayl: <code>${escapeHtml(parsed.fileName)}</code>`,
+            `🤖 Token: <code>${escapeHtml(parsed.botToken)}</code>`,
+            "",
+            "<i>Bu token bazaga saqlanmadi.</i>",
+          ].join('\n')
         )
       )
     );

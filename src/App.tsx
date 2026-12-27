@@ -213,6 +213,10 @@ export default function App() {
       />
 
       <main className="relative z-10 w-full max-w-md mx-auto px-5 pt-2 pb-safe-nav flex flex-col gap-5">
+        <div
+          key={selectedBot && activeTab === 'services' ? `bot-${selectedBot.id}` : activeTab}
+          className="mac-page-enter flex flex-col gap-5"
+        >
         {selectedBot && activeTab === 'services' ? (
           <BotDetailScreen
             bot={selectedBot}
@@ -293,6 +297,7 @@ export default function App() {
             onToast={showToast}
           />
         )}
+        </div>
       </main>
 
       {!addSheetOpen && !paymentSheetOpen && (

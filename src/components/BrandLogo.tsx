@@ -56,11 +56,11 @@ export function BrandLogo({ className = 'w-10 h-10' }: BrandLogoProps) {
 export function AmbientGlassBackground() {
   return (
     <div className="pointer-events-none fixed inset-0 overflow-hidden z-0" aria-hidden="true">
-      <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-[#39B8FD]/25 blur-3xl" />
-      <div className="absolute top-40 right-6 w-48 h-48 rounded-full bg-[#F59E0B]/20 blur-3xl" />
-      <div className="absolute top-64 -left-24 w-80 h-80 rounded-full bg-[#0066FF]/15 blur-3xl" />
-      <div className="absolute -bottom-10 left-8 w-56 h-56 rounded-full bg-[#39B8FD]/25 blur-3xl" />
-      <div className="absolute -bottom-12 right-6 w-48 h-48 rounded-full bg-[#F59E0B]/20 blur-3xl" />
+      <div className="absolute -top-24 -right-20 w-72 h-72 rounded-full bg-[#39B8FD]/25 blur-3xl mac-orb-a" />
+      <div className="absolute top-40 right-6 w-48 h-48 rounded-full bg-[#F59E0B]/20 blur-3xl mac-orb-b" />
+      <div className="absolute top-64 -left-24 w-80 h-80 rounded-full bg-[#0066FF]/15 blur-3xl mac-orb-a" />
+      <div className="absolute -bottom-10 left-8 w-56 h-56 rounded-full bg-[#39B8FD]/25 blur-3xl mac-orb-b" />
+      <div className="absolute -bottom-12 right-6 w-48 h-48 rounded-full bg-[#F59E0B]/20 blur-3xl mac-orb-a" />
     </div>
   );
 }

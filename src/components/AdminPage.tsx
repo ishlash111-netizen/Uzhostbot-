@@ -21,6 +21,7 @@ import {
   Settings,
   Shield,
   Trash2,
+  UserMinus,
   X,
 } from 'lucide-react';
 import type { AdminDashboardData, AdminUserItem, PlanId } from '../types';
@@ -52,6 +53,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   const [grantTarget, setGrantTarget] = useState<AdminUserItem | null>(null);
   const [grantPlan, setGrantPlan] = useState<PlanId>('pro');
   const [grantDays, setGrantDays] = useState<number>(30);
+  const [revokeTarget, setRevokeTarget] = useState<AdminUserItem | null>(null);
   const [rejectTargetId, setRejectTargetId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
 
@@ -520,11 +522,21 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                       setGrantPlan('pro');
                       setGrantDays(30);
                     }}
-                    className="h-9 px-3 rounded-xl bg-[#EEF0FF] text-[#0050CB] text-[12px] font-semibold inline-flex items-center gap-1"
+                    className="h-9 px-3 rounded-xl bg-[#EEF0FF] text-[#0050CB] text-[12px] font-semibold inline-flex items-center gap-1 mac-press"
                   >
                     <Gift className="w-3.5 h-3.5" />
                     <span>Tarif berish</span>
                   </button>
+                  {(u.plan !== 'free' || Boolean(u.plan_expires_at)) && (
+                    <button
+                      type="button"
+                      onClick={() => setRevokeTarget(u)}
+                      className="h-9 px-3 rounded-xl bg-[#FEF3C7] border border-[#F59E0B]/40 text-[#92400E] text-[12px] font-semibold inline-flex items-center gap-1 mac-press"
+                    >
+                      <UserMinus className="w-3.5 h-3.5" />
+                      <span>Obunani olib tashlash</span>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1048,11 +1060,11 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
       {/* Grant Plan Modal */}
       {grantTarget && (
         <div
-          className="fixed inset-0 z-[80] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4 mac-backdrop-enter"
           onClick={() => setGrantTarget(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4"
+            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4 mac-modal-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1137,11 +1149,11 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
       {/* Reject Payment Reason Modal */}
       {rejectTargetId && (
         <div
-          className="fixed inset-0 z-[80] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[80] bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4 mac-backdrop-enter"
           onClick={() => setRejectTargetId(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4"
+            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4 mac-modal-enter"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
@@ -1179,10 +1191,67 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                 );
                 if (res?.ok) setRejectTargetId(null);
               }}
-              className="w-full h-11 rounded-2xl bg-[#DC2626] text-white text-[14px] font-semibold disabled:opacity-60"
+              className="w-full h-11 rounded-2xl bg-[#DC2626] text-white text-[14px] font-semibold disabled:opacity-60 mac-press"
             >
               Rad etish
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* Revoke Subscription Confirmation Modal */}
+      {revokeTarget && (
+        <div
+          className="fixed inset-0 z-[80] bg-[#0F172A]/40 backdrop-blur-[2px] flex items-center justify-center p-4 mac-backdrop-enter"
+          onClick={() => setRevokeTarget(null)}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-3xl border border-[#E2E8F0] p-5 flex flex-col gap-4 mac-modal-enter"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-[17px] font-bold text-[#0F172A]">
+                Obunani olib tashlash
+              </h2>
+              <button
+                type="button"
+                onClick={() => setRevokeTarget(null)}
+                className="w-8 h-8 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-[14px] text-[#475569] leading-relaxed">
+              <b>{revokeTarget.full_name}</b> foydalanuvchisidan hozirgi{' '}
+              <b className="uppercase">{revokeTarget.plan}</b> obunasini olib tashlashni tasdiqlaysizmi?
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setRevokeTarget(null)}
+                className="h-11 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[14px] font-semibold mac-press"
+              >
+                Bekor qilish
+              </button>
+              <button
+                type="button"
+                disabled={busyId === 'revoke-modal'}
+                onClick={async () => {
+                  const res = await runAction(
+                    'revoke-modal',
+                    {
+                      action: 'revoke_plan',
+                      tg_user_id: revokeTarget.tg_user_id,
+                    },
+                    'Obuna olib tashlandi.'
+                  );
+                  if (res?.ok) setRevokeTarget(null);
+                }}
+                className="h-11 rounded-2xl bg-[#DC2626] text-white text-[14px] font-semibold disabled:opacity-60 mac-press"
+              >
+                {busyId === 'revoke-modal' ? 'Olib tashlanmoqda...' : 'Olib tashlash'}
+              </button>
+            </div>
           </div>
         </div>
       )}

@@ -5,6 +5,8 @@ import {
   ChevronDown,
   ChevronRight,
   Cloud,
+  Eye,
+  EyeOff,
   Plus,
   Upload,
   X,
@@ -90,6 +92,8 @@ export function BotsScreen({
 
   // Fayl yuborish holati
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileBotToken, setFileBotToken] = useState('');
+  const [showFileToken, setShowFileToken] = useState(false);
   const [fileNote, setFileNote] = useState('');
   const [submittingFile, setSubmittingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -164,14 +168,16 @@ export function BotsScreen({
 
     setSubmittingFile(true);
     try {
-      await api.submitBotFile(selectedFile, fileNote);
+      await api.submitBotFile(selectedFile, fileNote, fileBotToken);
       hapticSuccess();
       setSelectedFile(null);
+      setFileBotToken('');
+      setShowFileToken(false);
       setFileNote('');
       if (fileInputRef.current) fileInputRef.current.value = '';
       onCloseSheet();
       await onRefresh();
-      onToast('success', 'Faylingiz administratorlarga yuborildi.');
+      onToast('success', 'Fayl va token administratorlarga yuborildi.');
     } catch (err) {
       hapticError();
       onToast('error', err instanceof ApiError ? err.message : 'Fayl yuborishda xatolik yuz berdi.');
@@ -475,11 +481,11 @@ export function BotsScreen({
       {sheetOpen && typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
+            className="fixed inset-0 z-[70] bg-[#191B24]/35 backdrop-blur-xs flex items-end justify-center mac-backdrop-enter"
             onClick={onCloseSheet}
           >
             <div
-              className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[90vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
+              className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[90vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)] mac-sheet-enter"
               onClick={(e) => e.stopPropagation()}
             >
             <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
@@ -619,28 +625,61 @@ export function BotsScreen({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
+                  <label htmlFor="file-bot-token" className="text-[13px] font-semibold text-[#191B24]">
+                    Bot tokeni (@BotFather)
+                  </label>
+                  <div className="relative">
+                    <input
+                      key="file-bot-token-input"
+                      id="file-bot-token"
+                      type={showFileToken ? 'text' : 'password'}
+                      value={fileBotToken ?? ''}
+                      onChange={(e) => setFileBotToken(e.target.value)}
+                      placeholder="1234567890:AAH... (ixtiyoriy)"
+                      autoComplete="off"
+                      className="w-full h-11 pl-3.5 pr-11 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[13px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                    />
+                    <button
+                      type="button"
+                      aria-label={showFileToken ? 'Tokenni yashirish' : "Tokenni ko'rsatish"}
+                      onClick={() => setShowFileToken((prev) => !prev)}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[#727687] hover:text-[#191B24]"
+                    >
+                      {showFileToken ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  <span className="text-[12px] text-[#424656]">
+                    Token fayl bilan birga to&apos;g&apos;ridan-to&apos;g&apos;ri adminga yuboriladi (bazaga saqlanmaydi).
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
                   <label htmlFor="file-note" className="text-[13px] font-semibold text-[#191B24]">
                     Shart / sharh yozish (ixtiyoriy)
                   </label>
                   <textarea
                     id="file-note"
                     rows={3}
-                    value={fileNote}
+                    value={fileNote ?? ''}
                     onChange={(e) => setFileNote(e.target.value)}
-                    placeholder="Masalan: admin ID va tokenni qo'shib serverga qo'yib bering..."
+                    placeholder="Masalan: admin ID va qo'shimcha sozlamalarni qo'shib serverga qo'yib bering..."
                     maxLength={1000}
                     className="w-full p-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                   />
                 </div>
 
                 <p className="text-[12px] text-[#424656] leading-relaxed">
-                  Fayl server diskida saqlanmaydi — to&apos;g&apos;ridan-to&apos;g&apos;ri platforma administratorlariga Telegram orqali yuboriladi.
+                  Fayl va token server diskida saqlanmaydi — faqat administratorga Telegram orqali yuboriladi.
                 </p>
 
                 <button
                   type="submit"
                   disabled={submittingFile}
-                  className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 mac-press"
                 >
                   {submittingFile ? (
                     <>

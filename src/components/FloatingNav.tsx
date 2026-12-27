@@ -33,7 +33,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
               hapticLight();
               onChange(item.id);
             }}
-            className={`flex flex-col items-center justify-center py-2 px-1 rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0050CB] ${
+            className={`mac-dock-item flex flex-col items-center justify-center py-2 px-1 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0050CB] ${
               isActive
                 ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
                 : 'text-[#424656] hover:text-[#191B24]'

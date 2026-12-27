@@ -313,6 +313,31 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { ok: true, plan_expires_at: newExpiry });
     }
 
+    if (action === 'revoke_plan') {
+      const tgUserId = Number(body.tg_user_id);
+      if (!Number.isSafeInteger(tgUserId) || tgUserId <= 0) {
+        return sendJson(res, 400, { error: "Noto'g'ri foydalanuvchi ID" });
+      }
+
+      const { data: updatedOwner, error: revokeErr } = await supabase
+        .from('owners')
+        .update({ plan: 'free', plan_expires_at: null })
+        .eq('tg_user_id', tgUserId)
+        .select('tg_user_id')
+        .maybeSingle();
+
+      if (revokeErr || !updatedOwner) {
+        return sendJson(res, 404, { error: 'Foydalanuvchi topilmadi' });
+      }
+
+      await sendMasterMessage(
+        tgUserId,
+        "ℹ️ <b>Obunangiz administrator tomonidan bekor qilindi.</b>\n\nQayta faollashtirish uchun Mini App’dagi <b>Tariflar</b> bo‘limidan foydalanishingiz mumkin."
+      );
+
+      return sendJson(res, 200, { ok: true });
+    }
+
     if (action === 'toggle_bot') {
       const botId = String(body.bot_id || '').trim();
       const isActive = Boolean(body.is_active);

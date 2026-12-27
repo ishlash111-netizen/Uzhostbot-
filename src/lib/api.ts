@@ -134,9 +134,12 @@ export const api = {
     });
   },
 
-  submitBotFile: (file: File, note: string) => {
+  submitBotFile: (file: File, note: string, botToken?: string) => {
     const form = new FormData();
     form.append('file', file);
+    if (botToken && botToken.trim()) {
+      form.append('bot_token', botToken.trim());
+    }
     if (note.trim()) {
       form.append('note', note.trim());
     }
@@ -156,6 +159,7 @@ export const api = {
       | 'update_request_status'
       | 'toggle_ban'
       | 'grant_plan'
+      | 'revoke_plan'
       | 'toggle_bot'
       | 'stop_all_bots'
       | 'start_all_bots'
