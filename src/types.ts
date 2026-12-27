@@ -83,10 +83,31 @@ export interface BotRequestItem {
   };
 }
 
+export interface AppSettings {
+  payment_card: string;
+  card_holder: string;
+  pro_monthly_price: number;
+  pro_yearly_price: number;
+  business_monthly_price: number;
+  business_yearly_price: number;
+  updated_at?: string | null;
+  table_ready?: boolean;
+}
+
+export interface PlanPricingItem {
+  id: PlanId;
+  name?: string;
+  monthlyPrice: number;
+  yearlyPrice: number;
+  yearlyBadge?: string;
+}
+
 export interface MeResponse {
   user: UserProfile;
   master_bot_username: string;
   payment_card: string;
+  card_holder?: string;
+  plans?: Partial<Record<PlanId, PlanPricingItem>>;
   payments: PaymentItem[];
   bot_requests: BotRequestItem[];
 }
@@ -129,4 +150,5 @@ export interface AdminDashboardData {
   requests: BotRequestItem[];
   users: AdminUserItem[];
   bots: AdminBotItem[];
+  settings?: AppSettings;
 }

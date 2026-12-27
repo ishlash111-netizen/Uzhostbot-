@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bot,
   ChevronDown,
@@ -471,15 +472,16 @@ export function BotsScreen({
       </section>
 
       {/* Add Bot / Submit File Bottom Sheet */}
-      {sheetOpen && (
-        <div
-          className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
-          onClick={onCloseSheet}
-        >
+      {sheetOpen && typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[90vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
+            onClick={onCloseSheet}
           >
+            <div
+              className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[90vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-[18px] font-bold text-[#191B24]">
@@ -522,15 +524,16 @@ export function BotsScreen({
             </div>
 
             {sheetMode === 'constructor' ? (
-              <form onSubmit={handleCreateBot} className="flex flex-col gap-4">
+              <form key="constructor-form" onSubmit={handleCreateBot} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="bot-token" className="text-[13px] font-semibold text-[#191B24]">
                     @BotFather tokeni
                   </label>
                   <input
+                    key="bot-token-input"
                     id="bot-token"
                     type="password"
-                    value={token}
+                    value={token ?? ''}
                     onChange={(e) => setToken(e.target.value)}
                     placeholder="1234567890:AAH..."
                     autoComplete="off"
@@ -548,7 +551,7 @@ export function BotsScreen({
                   <textarea
                     id="bot-start-text"
                     rows={3}
-                    value={startText}
+                    value={startText ?? ''}
                     onChange={(e) => setStartText(e.target.value)}
                     placeholder="Assalomu alaykum! Botimizga xush kelibsiz."
                     className="w-full p-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
@@ -574,12 +577,13 @@ export function BotsScreen({
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleSubmitFile} className="flex flex-col gap-4">
+              <form key="file-form" onSubmit={handleSubmitFile} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[13px] font-semibold text-[#191B24]">
                     Tayyor bot fayli
                   </label>
                   <input
+                    key="bot-file-input"
                     ref={fileInputRef}
                     type="file"
                     accept=".py,.js,.zip,.txt,.json"
@@ -650,7 +654,8 @@ export function BotsScreen({
               </form>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

@@ -1,6 +1,13 @@
 import { authenticateRequest, getAdminTgId, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
 import { decryptToken } from '../../lib/crypto.js';
-import { calculateExtendedExpiry, formatMoney, getPlanConfig } from '../../lib/plans.js';
+import {
+  calculateExtendedExpiry,
+  formatCardNumber,
+  formatMoney,
+  getAppSettings,
+  getPlanConfig,
+  isMissingTableError,
+} from '../../lib/plans.js';
 import {
   deleteWebhook,
   escapeHtml,
@@ -43,6 +50,7 @@ export default async function handler(req, res) {
       { data: requests },
       { data: users },
       { data: bots },
+      settings,
     ] = await Promise.all([
       supabase.from('owners').select('id', { count: 'exact', head: true }),
       supabase.from('bots').select('id', { count: 'exact', head: true }),
@@ -70,6 +78,7 @@ export default async function handler(req, res) {
         .select('id, owner_tg_id, bot_username, bot_name, is_active, created_at, owners(full_name, username)')
         .order('created_at', { ascending: false })
         .limit(200),
+      getAppSettings(supabase),
     ]);
 
     const paidTotal = (paidAmounts || []).reduce(
@@ -90,6 +99,7 @@ export default async function handler(req, res) {
       requests: requests || [],
       users: users || [],
       bots: bots || [],
+      settings,
     });
   }
 
@@ -426,6 +436,67 @@ export default async function handler(req, res) {
         total: recipients.length,
         sent,
         failed,
+      });
+    }
+
+    if (action === 'update_settings') {
+      const rawCard = String(body.payment_card ?? '').trim();
+      const cardDigits = rawCard.replace(/\D/g, '');
+      if (rawCard && (cardDigits.length < 12 || cardDigits.length > 20)) {
+        return sendJson(res, 400, {
+          error: "Karta raqami noto'g'ri (12–20 ta raqam bo'lishi kerak).",
+        });
+      }
+      const formattedCard = rawCard ? formatCardNumber(cardDigits) : '';
+      const cardHolder = String(body.card_holder ?? '').trim().slice(0, 80);
+
+      const parsePrice = (val, label) => {
+        const num = Number(val);
+        if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1000 || num > 100000000) {
+          return { error: `${label} 1 000 dan 100 000 000 so'm gacha butun son bo'lishi kerak.` };
+        }
+        return { value: num };
+      };
+
+      const proMonthly = parsePrice(body.pro_monthly_price, 'Pro oylik narxi');
+      if (proMonthly.error) return sendJson(res, 400, { error: proMonthly.error });
+      const proYearly = parsePrice(body.pro_yearly_price, 'Pro yillik narxi');
+      if (proYearly.error) return sendJson(res, 400, { error: proYearly.error });
+      const bizMonthly = parsePrice(body.business_monthly_price, 'Business oylik narxi');
+      if (bizMonthly.error) return sendJson(res, 400, { error: bizMonthly.error });
+      const bizYearly = parsePrice(body.business_yearly_price, 'Business yillik narxi');
+      if (bizYearly.error) return sendJson(res, 400, { error: bizYearly.error });
+
+      const payload = {
+        id: 'default',
+        payment_card: formattedCard,
+        card_holder: cardHolder,
+        pro_monthly_price: proMonthly.value,
+        pro_yearly_price: proYearly.value,
+        business_monthly_price: bizMonthly.value,
+        business_yearly_price: bizYearly.value,
+        updated_at: new Date().toISOString(),
+      };
+
+      const { data: saved, error: saveErr } = await supabase
+        .from('app_settings')
+        .upsert(payload, { onConflict: 'id' })
+        .select('payment_card, card_holder, pro_monthly_price, pro_yearly_price, business_monthly_price, business_yearly_price, updated_at')
+        .single();
+
+      if (saveErr) {
+        if (isMissingTableError(saveErr)) {
+          return sendJson(res, 503, {
+            error: "Supabase bazasida 'app_settings' jadvali hali yaratilmagan. schema.sql dagi yangi SQL kodini Supabase SQL Editor da ishga tushiring.",
+          });
+        }
+        console.error('app_settings upsert error:', saveErr);
+        return sendJson(res, 500, { error: 'Sozlamalarni saqlashda xatolik yuz berdi' });
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        settings: { ...saved, table_ready: true },
       });
     }
 

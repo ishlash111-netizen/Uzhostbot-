@@ -4,6 +4,7 @@ import {
   Ban,
   Bot,
   Check,
+  CreditCard,
   FileCode2,
   Gift,
   Image as ImageIcon,
@@ -14,8 +15,10 @@ import {
   Pause,
   Play,
   RefreshCw,
+  Save,
   Search,
   Send,
+  Settings,
   Shield,
   Trash2,
   X,
@@ -29,7 +32,7 @@ interface AdminPageProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type AdminTab = 'payments' | 'requests' | 'users' | 'bots' | 'broadcast';
+type AdminTab = 'payments' | 'requests' | 'users' | 'bots' | 'broadcast' | 'settings';
 
 export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -56,12 +59,28 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   const [broadcastTarget, setBroadcastTarget] = useState<'all' | 'registered' | 'paid' | 'free'>('all');
   const [broadcastText, setBroadcastText] = useState('');
 
+  // Platform settings (card & plan prices)
+  const [cardInput, setCardInput] = useState('');
+  const [cardHolderInput, setCardHolderInput] = useState('');
+  const [proMonthlyInput, setProMonthlyInput] = useState('20000');
+  const [proYearlyInput, setProYearlyInput] = useState('199000');
+  const [bizMonthlyInput, setBizMonthlyInput] = useState('59000');
+  const [bizYearlyInput, setBizYearlyInput] = useState('590000');
+
   const load = useCallback(async () => {
     setLoading(true);
     setDeniedMessage(null);
     try {
       const res = await api.getAdminData();
       setData(res);
+      if (res.settings) {
+        setCardInput(res.settings.payment_card || '');
+        setCardHolderInput(res.settings.card_holder || '');
+        setProMonthlyInput(String(res.settings.pro_monthly_price ?? 20000));
+        setProYearlyInput(String(res.settings.pro_yearly_price ?? 199000));
+        setBizMonthlyInput(String(res.settings.business_monthly_price ?? 59000));
+        setBizYearlyInput(String(res.settings.business_yearly_price ?? 590000));
+      }
     } catch (err) {
       if (err instanceof ApiError) {
         setDeniedMessage(err.message);
@@ -233,6 +252,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               { id: 'users', label: `Foydalanuvchilar (${data.stats.users_count})` },
               { id: 'bots', label: `Botlar (${data.stats.bots_count})` },
               { id: 'broadcast', label: 'Xabar berish' },
+              { id: 'settings', label: 'Sozlamalar' },
             ] as const
           ).map((item) => (
             <button
@@ -758,6 +778,220 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               <span>Barchaga yuborish</span>
             </button>
           </div>
+        )}
+
+        {/* Settings (Card & Plan Prices) */}
+        {tab === 'settings' && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const parseIntVal = (raw: string) => Math.round(Number(String(raw).replace(/\s+/g, '')));
+              const proMonthly = parseIntVal(proMonthlyInput);
+              const proYearly = parseIntVal(proYearlyInput);
+              const bizMonthly = parseIntVal(bizMonthlyInput);
+              const bizYearly = parseIntVal(bizYearlyInput);
+
+              if (
+                !Number.isFinite(proMonthly) ||
+                !Number.isFinite(proYearly) ||
+                !Number.isFinite(bizMonthly) ||
+                !Number.isFinite(bizYearly)
+              ) {
+                onToast('error', "Narxlarni to'g'ri raqam bilan kiriting.");
+                return;
+              }
+
+              await runAction(
+                'save-settings',
+                {
+                  action: 'update_settings',
+                  payment_card: cardInput.trim(),
+                  card_holder: cardHolderInput.trim(),
+                  pro_monthly_price: proMonthly,
+                  pro_yearly_price: proYearly,
+                  business_monthly_price: bizMonthly,
+                  business_yearly_price: bizYearly,
+                },
+                "Karta va tarif narxlari saqlandi!"
+              );
+            }}
+            className="flex flex-col gap-4"
+          >
+            {data.settings?.table_ready === false && (
+              <div className="liquid-glass-card-warning rounded-[20px] p-4 flex flex-col gap-1.5">
+                <p className="text-[13px] font-bold text-[#78350F]">
+                  Diqqat: `app_settings` jadvali hali yaratilmagan
+                </p>
+                <p className="text-[12px] text-[#78350F]/90 leading-relaxed">
+                  O&apos;zgarishlar saqlanishi uchun `schema.sql` faylidagi `app_settings` SQL kodini bir marta Supabase → SQL Editor da ishga tushiring.
+                </p>
+              </div>
+            )}
+
+            {/* Payment Card Section */}
+            <div className="liquid-glass-card rounded-[20px] p-5 flex flex-col gap-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#0050CB] flex items-center justify-center">
+                  <CreditCard className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-[16px] font-bold text-[#191B24]">
+                    To&apos;lov kartasi
+                  </h2>
+                  <p className="text-[12px] text-[#424656]">
+                    Tarif sotib olish oynasida ko&apos;rsatiladigan karta ma&apos;lumotlari
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="admin-card-number" className="text-[13px] font-semibold text-[#191B24]">
+                  Karta raqami
+                </label>
+                <input
+                  id="admin-card-number"
+                  type="text"
+                  inputMode="numeric"
+                  value={cardInput}
+                  onChange={(e) => {
+                    const digits = e.target.value.replace(/\D/g, '').slice(0, 20);
+                    setCardInput(digits.replace(/(\d{4})(?=\d)/g, '$1 '));
+                  }}
+                  placeholder="8600 0000 0000 0000"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[15px] font-semibold text-[#191B24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="admin-card-holder" className="text-[13px] font-semibold text-[#191B24]">
+                  Karta egasi (ixtiyoriy)
+                </label>
+                <input
+                  id="admin-card-holder"
+                  type="text"
+                  maxLength={80}
+                  value={cardHolderInput}
+                  onChange={(e) => setCardHolderInput(e.target.value)}
+                  placeholder="Masalan: ALI VALIYEV"
+                  className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                />
+              </div>
+            </div>
+
+            {/* Pricing Section */}
+            <div className="liquid-glass-card rounded-[20px] p-5 flex flex-col gap-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#0050CB] flex items-center justify-center">
+                  <Settings className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="text-[16px] font-bold text-[#191B24]">
+                    Tarif narxlari
+                  </h2>
+                  <p className="text-[12px] text-[#424656]">
+                    O&apos;zgarishlar Mini App va yangi to&apos;lovlarga darhol qo&apos;llanadi
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="admin-pro-monthly" className="text-[13px] font-semibold text-[#191B24]">
+                    Pro — Oylik (so&apos;m)
+                  </label>
+                  <input
+                    id="admin-pro-monthly"
+                    type="number"
+                    min={1000}
+                    max={100000000}
+                    step={500}
+                    value={proMonthlyInput}
+                    onChange={(e) => setProMonthlyInput(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[14px] font-semibold text-[#191B24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                  />
+                  <span className="text-[11px] text-[#424656] font-mono tabular-nums">
+                    Ko&apos;rinishi: {formatMoneyUz(Number(proMonthlyInput) || 0)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="admin-pro-yearly" className="text-[13px] font-semibold text-[#191B24]">
+                    Pro — Yillik (so&apos;m)
+                  </label>
+                  <input
+                    id="admin-pro-yearly"
+                    type="number"
+                    min={1000}
+                    max={100000000}
+                    step={1000}
+                    value={proYearlyInput}
+                    onChange={(e) => setProYearlyInput(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[14px] font-semibold text-[#191B24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                  />
+                  <span className="text-[11px] text-[#424656] font-mono tabular-nums">
+                    Ko&apos;rinishi: {formatMoneyUz(Number(proYearlyInput) || 0)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="admin-biz-monthly" className="text-[13px] font-semibold text-[#191B24]">
+                    Business — Oylik (so&apos;m)
+                  </label>
+                  <input
+                    id="admin-biz-monthly"
+                    type="number"
+                    min={1000}
+                    max={100000000}
+                    step={500}
+                    value={bizMonthlyInput}
+                    onChange={(e) => setBizMonthlyInput(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[14px] font-semibold text-[#191B24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                  />
+                  <span className="text-[11px] text-[#424656] font-mono tabular-nums">
+                    Ko&apos;rinishi: {formatMoneyUz(Number(bizMonthlyInput) || 0)}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="admin-biz-yearly" className="text-[13px] font-semibold text-[#191B24]">
+                    Business — Yillik (so&apos;m)
+                  </label>
+                  <input
+                    id="admin-biz-yearly"
+                    type="number"
+                    min={1000}
+                    max={100000000}
+                    step={1000}
+                    value={bizYearlyInput}
+                    onChange={(e) => setBizYearlyInput(e.target.value)}
+                    className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[14px] font-semibold text-[#191B24] tabular-nums focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                  />
+                  <span className="text-[11px] text-[#424656] font-mono tabular-nums">
+                    Ko&apos;rinishi: {formatMoneyUz(Number(bizYearlyInput) || 0)}
+                  </span>
+                </div>
+              </div>
+
+              {data.settings?.updated_at && (
+                <p className="text-[11px] text-[#424656]">
+                  Oxirgi yangilanish: {formatDateUz(data.settings.updated_at)}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={busyId === 'save-settings'}
+                className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(0,80,203,0.45)] transition-colors"
+              >
+                {busyId === 'save-settings' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>Saqlash</span>
+              </button>
+            </div>
+          </form>
         )}
       </div>
 

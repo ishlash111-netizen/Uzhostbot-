@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
-import { PLANS } from '../../lib/plans.js';
+import { getAppSettings, mergePlansWithSettings } from '../../lib/plans.js';
 
 async function expireStalePayments(supabase, nowIso) {
   await supabase
@@ -37,16 +37,20 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { payment });
     }
 
-    const { data: payments } = await supabase
-      .from('payments')
-      .select('id, plan, billing_cycle, duration_days, base_amount, unique_amount, status, receipt_file_id, expires_at, paid_at, created_at')
-      .eq('owner_tg_id', owner.tg_user_id)
-      .order('created_at', { ascending: false })
-      .limit(30);
+    const [{ data: payments }, settings] = await Promise.all([
+      supabase
+        .from('payments')
+        .select('id, plan, billing_cycle, duration_days, base_amount, unique_amount, status, receipt_file_id, expires_at, paid_at, created_at')
+        .eq('owner_tg_id', owner.tg_user_id)
+        .order('created_at', { ascending: false })
+        .limit(30),
+      getAppSettings(supabase),
+    ]);
 
     return sendJson(res, 200, {
       payments: payments || [],
-      payment_card: process.env.PAYMENT_CARD || '',
+      payment_card: settings.payment_card,
+      card_holder: settings.card_holder,
       master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
     });
   }
@@ -96,18 +100,22 @@ export default async function handler(req, res) {
       .limit(1)
       .maybeSingle();
 
+    const settings = await getAppSettings(supabase);
+    const dynamicPlans = mergePlansWithSettings(settings);
+
     if (existingPending) {
       return sendJson(res, 200, {
         payment: existingPending,
         reused: true,
-        payment_card: process.env.PAYMENT_CARD || '',
+        payment_card: settings.payment_card,
+        card_holder: settings.card_holder,
         master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
         instructions:
           "Ko'rsatilgan aniq noyob summani kartaga o'tkazing. To'lov SMS orqali avtomatik tasdiqlanadi yoki chek rasmini shu yerdan yuboring.",
       });
     }
 
-    const planConfig = PLANS[plan];
+    const planConfig = dynamicPlans[plan];
     const baseAmount = billingCycle === 'yearly' ? planConfig.yearlyPrice : planConfig.monthlyPrice;
     const durationDays = billingCycle === 'yearly' ? 365 : 30;
 
@@ -164,7 +172,8 @@ export default async function handler(req, res) {
 
     return sendJson(res, 201, {
       payment,
-      payment_card: process.env.PAYMENT_CARD || '',
+      payment_card: settings.payment_card,
+      card_holder: settings.card_holder,
       master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
       instructions:
         "Ko'rsatilgan aniq noyob summani kartaga o'tkazing. To'lov SMS orqali avtomatik tasdiqlanadi yoki chek rasmini shu yerdan yuboring.",

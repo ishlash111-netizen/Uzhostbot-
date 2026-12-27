@@ -98,6 +98,18 @@ create table if not exists public.bot_requests (
 create index if not exists idx_bot_requests_owner on public.bot_requests (owner_tg_id, created_at desc);
 create index if not exists idx_bot_requests_status on public.bot_requests (status, created_at desc);
 
+-- 7. Platforma sozlamalari (karta raqami va tarif narxlari)
+create table if not exists public.app_settings (
+  id text primary key default 'default',
+  payment_card text not null default '',
+  card_holder text not null default '',
+  pro_monthly_price integer not null default 20000 check (pro_monthly_price >= 1000),
+  pro_yearly_price integer not null default 199000 check (pro_yearly_price >= 1000),
+  business_monthly_price integer not null default 59000 check (business_monthly_price >= 1000),
+  business_yearly_price integer not null default 590000 check (business_yearly_price >= 1000),
+  updated_at timestamptz not null default now()
+);
+
 -- RLS (Row Level Security) — barcha jadvallarni tashqi anon kirishidan yopamiz.
 -- Backend service_role key bilan ishlagani uchun RLS'ni chetlab o'tib xavfsiz boshqaradi.
 alter table public.owners enable row level security;
@@ -106,6 +118,7 @@ alter table public.buttons enable row level security;
 alter table public.bot_users enable row level security;
 alter table public.payments enable row level security;
 alter table public.bot_requests enable row level security;
+alter table public.app_settings enable row level security;
 
 -- Anon va authenticated rollarga to'g'ridan-to'g'ri ruxsat berilmaydi (faqat backend service_role)
 revoke all on public.owners from anon, authenticated;
@@ -114,3 +127,6 @@ revoke all on public.buttons from anon, authenticated;
 revoke all on public.bot_users from anon, authenticated;
 revoke all on public.payments from anon, authenticated;
 revoke all on public.bot_requests from anon, authenticated;
+revoke all on public.app_settings from anon, authenticated;
+
+notify pgrst, 'reload schema';

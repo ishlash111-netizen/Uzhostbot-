@@ -107,6 +107,7 @@ export const api = {
       payment: PaymentItem;
       reused?: boolean;
       payment_card: string;
+      card_holder?: string;
       master_bot_username: string;
       instructions: string;
     }>('/api/app/payments', {
@@ -160,7 +161,8 @@ export const api = {
       | 'start_all_bots'
       | 'delete_bot'
       | 'send_dm'
-      | 'broadcast_all';
+      | 'broadcast_all'
+      | 'update_settings';
     payment_id?: string;
     reason?: string;
     request_id?: string;
@@ -174,14 +176,24 @@ export const api = {
     is_active?: boolean;
     text?: string;
     target?: 'all' | 'registered' | 'paid' | 'free';
+    payment_card?: string;
+    card_holder?: string;
+    pro_monthly_price?: number;
+    pro_yearly_price?: number;
+    business_monthly_price?: number;
+    business_yearly_price?: number;
   }) =>
-    requestJson<{ ok: boolean; total?: number; sent?: number; failed?: number; affected?: number }>(
-      '/api/app/admin',
-      {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }
-    ),
+    requestJson<{
+      ok: boolean;
+      total?: number;
+      sent?: number;
+      failed?: number;
+      affected?: number;
+      settings?: import('../types').AppSettings;
+    }>('/api/app/admin', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export function formatMoneyUz(amount: number): string {

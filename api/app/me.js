@@ -1,5 +1,5 @@
 import { authenticateRequest, handleCors, sendJson } from '../../lib/auth.js';
-import { getEffectivePlan, PLANS } from '../../lib/plans.js';
+import { getAppSettings, getEffectivePlan, mergePlansWithSettings } from '../../lib/plans.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -25,12 +25,16 @@ export default async function handler(req, res) {
     .order('created_at', { ascending: false })
     .limit(20);
 
-  const { data: requests } = await supabase
-    .from('bot_requests')
-    .select('id, file_name, file_size, note, status, created_at')
-    .eq('owner_tg_id', owner.tg_user_id)
-    .order('created_at', { ascending: false })
-    .limit(20);
+  const [{ data: requests }, settings] = await Promise.all([
+    supabase
+      .from('bot_requests')
+      .select('id, file_name, file_size, note, status, created_at')
+      .eq('owner_tg_id', owner.tg_user_id)
+      .order('created_at', { ascending: false })
+      .limit(20),
+    getAppSettings(supabase),
+  ]);
+  const dynamicPlans = mergePlansWithSettings(settings);
 
   return sendJson(res, 200, {
     user: {
@@ -55,8 +59,9 @@ export default async function handler(req, res) {
       is_admin: isAdmin,
     },
     master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
-    payment_card: process.env.PAYMENT_CARD || '',
-    plans: PLANS,
+    payment_card: settings.payment_card,
+    card_holder: settings.card_holder,
+    plans: dynamicPlans,
     payments: payments || [],
     bot_requests: requests || [],
   });

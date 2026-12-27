@@ -1,23 +1,33 @@
 import { useRef, useState } from 'react';
 import {
+  Bot,
   Calendar,
   ChevronRight,
   CreditCard,
   ImagePlus,
   Loader2,
   LogOut,
+  Pause,
+  Play,
+  Plus,
+  RefreshCw,
   Shield,
   Upload,
 } from 'lucide-react';
-import type { PaymentItem, UserProfile } from '../types';
+import type { BotItem, PaymentItem, UserProfile } from '../types';
 import { api, ApiError, formatDateUz, formatMoneyUz } from '../lib/api';
 import { closeTelegramApp, hapticError, hapticLight, hapticSuccess } from '../lib/telegram';
 
 interface ProfileScreenProps {
   user: UserProfile;
+  bots: BotItem[];
   payments: PaymentItem[];
+  isPreview: boolean;
   onOpenAdmin?: () => void;
   onOpenPlans: () => void;
+  onOpenServices: () => void;
+  onOpenBot: (bot: BotItem) => void;
+  onBotUpdated: (bot: BotItem) => void;
   onRefresh: () => Promise<void>;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
@@ -31,15 +41,60 @@ function getInitials(name: string): string {
 
 export function ProfileScreen({
   user,
+  bots,
   payments,
+  isPreview,
   onOpenAdmin,
   onOpenPlans,
+  onOpenServices,
+  onOpenBot,
+  onBotUpdated,
   onRefresh,
   onToast,
 }: ProfileScreenProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [refreshingBots, setRefreshingBots] = useState(false);
+  const [togglingBotId, setTogglingBotId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const activeBotsCount = bots.filter((b) => b.is_active).length;
+  const totalSubscribers = bots.reduce((sum, b) => sum + Number(b.users_count || 0), 0);
+  const totalButtons = bots.reduce((sum, b) => sum + Number(b.buttons_count || 0), 0);
+
+  const handleRefreshBots = async () => {
+    hapticLight();
+    setRefreshingBots(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshingBots(false);
+    }
+  };
+
+  const handleToggleBot = async (bot: BotItem) => {
+    hapticLight();
+    if (isPreview) {
+      onToast('error', "Botni boshqarish uchun ilovani Telegram ichida oching.");
+      return;
+    }
+    setTogglingBotId(bot.id);
+    try {
+      const nextState = !bot.is_active;
+      const res = await api.updateBot(bot.id, { is_active: nextState });
+      onBotUpdated(res.bot);
+      hapticSuccess();
+      onToast(
+        'success',
+        nextState ? `@${bot.bot_username} yoqildi.` : `@${bot.bot_username} to'xtatildi.`
+      );
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : "Holatni o'zgartirib bo'lmadi.");
+    } finally {
+      setTogglingBotId(null);
+    }
+  };
 
   const planName =
     user.effective_plan === 'business'
@@ -207,6 +262,148 @@ export function ProfileScreen({
         </footer>
       </article>
 
+      {/* Bot Monitoring & Quick Control */}
+      <section className="flex flex-col gap-2.5" aria-label="Botlar nazorati">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+            Botlar nazorati
+          </h2>
+          <button
+            type="button"
+            disabled={refreshingBots}
+            onClick={handleRefreshBots}
+            className="h-8 px-3 rounded-full liquid-glass-soft text-[12px] font-semibold text-[#0050CB] inline-flex items-center gap-1.5 disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingBots ? 'animate-spin' : ''}`} />
+            <span>Yangilash</span>
+          </button>
+        </div>
+
+        <div className="p-4 rounded-[20px] liquid-glass-card flex flex-col gap-3.5">
+          {/* Compact monitoring KPIs */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="rounded-[14px] bg-[#F2F3FF]/85 p-2.5 text-center">
+              <p className="font-mono text-[16px] font-bold text-[#191B24] tabular-nums">
+                {activeBotsCount}
+                <span className="text-[#727687] font-normal">/{bots.length}</span>
+              </p>
+              <p className="text-[11px] text-[#424656] mt-0.5">Faol botlar</p>
+            </div>
+            <div className="rounded-[14px] bg-[#F2F3FF]/85 p-2.5 text-center">
+              <p className="font-mono text-[16px] font-bold text-[#0050CB] tabular-nums">
+                {totalSubscribers}
+              </p>
+              <p className="text-[11px] text-[#424656] mt-0.5">Obunachi</p>
+            </div>
+            <div className="rounded-[14px] bg-[#F2F3FF]/85 p-2.5 text-center">
+              <p className="font-mono text-[16px] font-bold text-[#191B24] tabular-nums">
+                {totalButtons}
+              </p>
+              <p className="text-[11px] text-[#424656] mt-0.5">Tugmalar</p>
+            </div>
+          </div>
+
+          {bots.length === 0 ? (
+            <div className="py-3 flex flex-col items-center text-center gap-2.5">
+              <p className="text-[13px] text-[#424656]">
+                Hozircha ulangan botlar yo&apos;q.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  hapticLight();
+                  onOpenServices();
+                }}
+                className="h-10 px-4 rounded-[12px] bg-[#0050CB] hover:bg-[#0066FF] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Bot qo&apos;shish</span>
+              </button>
+            </div>
+          ) : (
+            <div className="flex flex-col gap-2.5">
+              {bots.map((bot, idx) => (
+                <div key={bot.id} className="flex flex-col gap-2.5">
+                  {idx > 0 && <div className="h-px bg-[#C2C6D8]/40" />}
+                  <div className="flex items-center justify-between gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        hapticLight();
+                        onOpenBot(bot);
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
+                    >
+                      <div
+                        className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 ${
+                          bot.is_active
+                            ? 'bg-[#D1FAE5] text-[#059669]'
+                            : 'bg-[#FEF3C7] text-[#B45309]'
+                        }`}
+                      >
+                        <Bot className="w-[18px] h-[18px]" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[14px] font-semibold text-[#191B24] truncate">
+                            {bot.bot_name || `@${bot.bot_username}`}
+                          </span>
+                          <span
+                            className={`w-2 h-2 rounded-full shrink-0 ${
+                              bot.is_active ? 'bg-[#059669]' : 'bg-[#F59E0B]'
+                            }`}
+                            aria-label={bot.is_active ? 'Faol' : "To'xtatilgan"}
+                          />
+                        </div>
+                        <p className="text-[12px] text-[#424656] truncate tabular-nums">
+                          @{bot.bot_username} • {bot.users_count || 0} obunachi
+                        </p>
+                      </div>
+                    </button>
+
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={togglingBotId === bot.id}
+                        onClick={() => handleToggleBot(bot)}
+                        aria-label={bot.is_active ? "To'xtatish" : 'Yoqish'}
+                        title={bot.is_active ? "To'xtatish" : 'Yoqish'}
+                        className={`h-8 px-2.5 rounded-[10px] text-[12px] font-semibold inline-flex items-center gap-1 transition-colors disabled:opacity-60 ${
+                          bot.is_active
+                            ? 'bg-[#FEF3C7] text-[#92400E] hover:bg-[#FDE68A]'
+                            : 'bg-[#D1FAE5] text-[#065F46] hover:bg-[#A7F3D0]'
+                        }`}
+                      >
+                        {togglingBotId === bot.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : bot.is_active ? (
+                          <Pause className="w-3.5 h-3.5" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
+                        <span>{bot.is_active ? 'Pauza' : 'Yoqish'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          hapticLight();
+                          onOpenBot(bot);
+                        }}
+                        aria-label="Boshqarish"
+                        className="w-8 h-8 rounded-[10px] bg-white/80 border border-[#C2C6D8]/60 text-[#424656] flex items-center justify-center hover:bg-white"
+                      >
+                        <ChevronRight className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Payment Screenshot Upload (exact design card) */}
       <section className="flex flex-col gap-2.5">
         <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
@@ -215,6 +412,7 @@ export function ProfileScreen({
         <div className="p-4 rounded-[20px] liquid-glass-card flex flex-col gap-3">
           <label className="p-5 rounded-[14px] bg-[#F2F3FF]/65 border border-dashed border-[#0050CB]/45 hover:border-[#0050CB] transition-colors flex flex-col items-center justify-center gap-2 text-center cursor-pointer">
             <input
+              key="profile-receipt-input"
               ref={fileInputRef}
               type="file"
               accept="image/*"

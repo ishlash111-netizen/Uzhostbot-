@@ -51,12 +51,18 @@ export default function App() {
   const [selectedBot, setSelectedBot] = useState<BotItem | null>(null);
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addSheetMode, setAddSheetMode] = useState<'constructor' | 'file'>('constructor');
+  const [paymentSheetOpen, setPaymentSheetOpen] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [isPreview, setIsPreview] = useState(false);
   const [user, setUser] = useState<UserProfile>(PREVIEW_USER);
   const [masterBotUsername, setMasterBotUsername] = useState('BotHostUzBot');
   const [paymentCard, setPaymentCard] = useState('');
+  const [cardHolder, setCardHolder] = useState('');
+  const [planPrices, setPlanPrices] = useState({
+    pro: { monthlyPrice: 20000, yearlyPrice: 199000 },
+    business: { monthlyPrice: 59000, yearlyPrice: 590000 },
+  });
   const [bots, setBots] = useState<BotItem[]>([]);
   const [payments, setPayments] = useState<PaymentItem[]>([]);
   const [botRequests, setBotRequests] = useState<BotRequestItem[]>([]);
@@ -98,6 +104,19 @@ export default function App() {
       setUser(meRes.user);
       setMasterBotUsername(meRes.master_bot_username || 'BotHostUzBot');
       setPaymentCard(meRes.payment_card || '');
+      setCardHolder(meRes.card_holder || '');
+      if (meRes.plans?.pro && meRes.plans?.business) {
+        setPlanPrices({
+          pro: {
+            monthlyPrice: Number(meRes.plans.pro.monthlyPrice) || 20000,
+            yearlyPrice: Number(meRes.plans.pro.yearlyPrice) || 199000,
+          },
+          business: {
+            monthlyPrice: Number(meRes.plans.business.monthlyPrice) || 59000,
+            yearlyPrice: Number(meRes.plans.business.yearlyPrice) || 590000,
+          },
+        });
+      }
       setPayments(meRes.payments || []);
       setBotRequests(meRes.bot_requests || []);
       setBots(botsRes.bots || []);
@@ -242,7 +261,10 @@ export default function App() {
             user={user}
             masterBotUsername={masterBotUsername}
             paymentCard={paymentCard}
+            cardHolder={cardHolder}
+            planPrices={planPrices}
             isPreview={isPreview}
+            onSheetOpenChange={setPaymentSheetOpen}
             onPaymentCreated={async () => {
               await loadAppData();
             }}
@@ -251,9 +273,20 @@ export default function App() {
         ) : (
           <ProfileScreen
             user={user}
+            bots={bots}
             payments={payments}
+            isPreview={isPreview}
             onOpenAdmin={() => navigate('/admin')}
             onOpenPlans={() => setActiveTab('plans')}
+            onOpenServices={() => {
+              setSelectedBot(null);
+              setActiveTab('services');
+            }}
+            onOpenBot={(bot) => {
+              setActiveTab('services');
+              setSelectedBot(bot);
+            }}
+            onBotUpdated={handleBotUpdated}
             onRefresh={async () => {
               await loadAppData();
             }}
@@ -262,13 +295,17 @@ export default function App() {
         )}
       </main>
 
-      <FloatingNav
-        activeTab={activeTab}
-        onChange={(tab) => {
-          setSelectedBot(null);
-          setActiveTab(tab);
-        }}
-      />
+      {!addSheetOpen && !paymentSheetOpen && (
+        <FloatingNav
+          activeTab={activeTab}
+          onChange={(tab) => {
+            setSelectedBot(null);
+            setPaymentSheetOpen(false);
+            setAddSheetOpen(false);
+            setActiveTab(tab);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Check,
   CheckCircle2,
@@ -13,11 +14,22 @@ import type { BillingCycle, PaymentItem, UserProfile } from '../types';
 import { api, ApiError, formatMoneyUz } from '../lib/api';
 import { hapticError, hapticLight, hapticSuccess, openTelegramBotLink } from '../lib/telegram';
 
+interface PlanPricePair {
+  monthlyPrice: number;
+  yearlyPrice: number;
+}
+
 interface PlansScreenProps {
   user: UserProfile;
   masterBotUsername: string;
   paymentCard: string;
+  cardHolder?: string;
+  planPrices: {
+    pro: PlanPricePair;
+    business: PlanPricePair;
+  };
   isPreview: boolean;
+  onSheetOpenChange?: (open: boolean) => void;
   onPaymentCreated: () => Promise<void>;
   onToast: (type: 'success' | 'error', text: string) => void;
 }
@@ -26,7 +38,10 @@ export function PlansScreen({
   user,
   masterBotUsername,
   paymentCard,
+  cardHolder = '',
+  planPrices,
   isPreview,
+  onSheetOpenChange,
   onPaymentCreated,
   onToast,
 }: PlansScreenProps) {
@@ -35,6 +50,7 @@ export function PlansScreen({
   const [activePayment, setActivePayment] = useState<{
     payment: PaymentItem;
     card: string;
+    cardHolder: string;
     instructions: string;
   } | null>(null);
   const [remainingSec, setRemainingSec] = useState(0);
@@ -43,6 +59,13 @@ export function PlansScreen({
   const [receiptSent, setReceiptSent] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const receiptInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    onSheetOpenChange?.(Boolean(activePayment));
+    return () => {
+      onSheetOpenChange?.(false);
+    };
+  }, [activePayment, onSheetOpenChange]);
 
   useEffect(() => {
     if (!activePayment) return;
@@ -107,6 +130,7 @@ export function PlansScreen({
       setActivePayment({
         payment: res.payment,
         card: res.payment_card || paymentCard,
+        cardHolder: res.card_holder ?? cardHolder,
         instructions: res.instructions,
       });
       setReceiptSent(Boolean(res.payment.receipt_file_id));
@@ -175,6 +199,17 @@ export function PlansScreen({
 
   const minutes = String(Math.floor(remainingSec / 60)).padStart(2, '0');
   const seconds = String(remainingSec % 60).padStart(2, '0');
+  const formatAmountNum = (num: number) =>
+    Math.round(num || 0)
+      .toString()
+      .replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const proDiscountPct =
+    planPrices.pro.monthlyPrice > 0
+      ? Math.max(
+          0,
+          Math.round((1 - planPrices.pro.yearlyPrice / (planPrices.pro.monthlyPrice * 12)) * 100)
+        )
+      : 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -219,7 +254,7 @@ export function PlansScreen({
               : 'text-[#424656] hover:text-[#191B24]'
           }`}
         >
-          Yillik (-17%)
+          {proDiscountPct > 0 ? `Yillik (-${proDiscountPct}%)` : 'Yillik'}
         </button>
       </div>
 
@@ -287,7 +322,9 @@ export function PlansScreen({
             </div>
             <div className="text-right">
               <span className="font-mono text-[20px] font-bold text-[#0050CB] tabular-nums">
-                {cycle === 'monthly' ? '20 000' : '199 000'}
+                {formatAmountNum(
+                  cycle === 'monthly' ? planPrices.pro.monthlyPrice : planPrices.pro.yearlyPrice
+                )}
               </span>
               <span className="block text-[12px] text-[#424656]">
                 so&apos;m / {cycle === 'monthly' ? 'oy' : 'yil'}
@@ -339,7 +376,11 @@ export function PlansScreen({
             </div>
             <div className="text-right">
               <span className="font-mono text-[20px] font-bold text-[#191B24] tabular-nums">
-                {cycle === 'monthly' ? '59 000' : '590 000'}
+                {formatAmountNum(
+                  cycle === 'monthly'
+                    ? planPrices.business.monthlyPrice
+                    : planPrices.business.yearlyPrice
+                )}
               </span>
               <span className="block text-[12px] text-[#424656]">
                 so&apos;m / {cycle === 'monthly' ? 'oy' : 'yil'}
@@ -371,15 +412,16 @@ export function PlansScreen({
       </div>
 
       {/* Payment Instruction Sheet */}
-      {activePayment && (
-        <div
-          className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
-          onClick={() => setActivePayment(null)}
-        >
+      {activePayment && typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[92vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
+            onClick={() => setActivePayment(null)}
           >
+            <div
+              className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[92vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-[18px] font-bold text-[#191B24]">
@@ -445,6 +487,11 @@ export function PlansScreen({
                     <p className="font-mono text-[15px] font-bold text-[#191B24] tabular-nums mt-0.5 truncate">
                       {activePayment.card || 'Admin kartasi sozlanmagan'}
                     </p>
+                    {activePayment.cardHolder && (
+                      <p className="text-[12px] font-medium text-[#424656] mt-0.5 truncate">
+                        {activePayment.cardHolder}
+                      </p>
+                    )}
                   </div>
                   {activePayment.card && (
                     <button
@@ -474,6 +521,7 @@ export function PlansScreen({
                 </p>
 
                 <input
+                  key="payment-receipt-input"
                   ref={receiptInputRef}
                   type="file"
                   accept="image/*"
@@ -543,7 +591,8 @@ export function PlansScreen({
               </>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
