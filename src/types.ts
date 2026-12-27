@@ -1,6 +1,6 @@
 export type PlanId = 'free' | 'pro' | 'business';
 export type BillingCycle = 'monthly' | 'yearly';
-export type AppTab = 'bots' | 'plans' | 'guide' | 'profile';
+export type AppTab = 'home' | 'services' | 'plans' | 'profile';
 
 export interface UserLimits {
   max_bots: number;

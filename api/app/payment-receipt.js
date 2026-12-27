@@ -1,5 +1,5 @@
 import Busboy from 'busboy';
-import { authenticateRequest, getAdminTgId, handleCors, sendJson } from '../../lib/auth.js';
+import { authenticateRequest, getAdminTgIds, handleCors, sendJson } from '../../lib/auth.js';
 import { formatMoney, getPlanConfig } from '../../lib/plans.js';
 import { escapeHtml, sendPhotoBuffer } from '../../lib/telegram.js';
 
@@ -71,9 +71,9 @@ export default async function handler(req, res) {
   if (!auth) return;
 
   const { owner, supabase } = auth;
-  const adminId = getAdminTgId();
+  const adminIds = getAdminTgIds();
   const masterToken = String(process.env.MASTER_BOT_TOKEN || '').trim();
-  if (!adminId || !masterToken) {
+  if (adminIds.length === 0 || !masterToken) {
     return sendJson(res, 500, { error: 'ADMIN_TG_ID yoki MASTER_BOT_TOKEN sozlanmagan' });
   }
 
@@ -121,32 +121,38 @@ export default async function handler(req, res) {
     `🔖 To'lov ID: <code>${payment.id}</code>`,
   ].join('\n');
 
-  const tgRes = await sendPhotoBuffer(
-    masterToken,
-    adminId,
-    parsed.fileBuffer,
-    parsed.fileName,
-    parsed.mimeType,
-    caption,
-    {
-      reply_markup: {
-        inline_keyboard: [
-          [
-            { text: '✅ Tasdiqlash', callback_data: `approve_pay:${payment.id}` },
-            { text: '❌ Rad etish', callback_data: `reject_pay:${payment.id}` },
-          ],
-        ],
-      },
-    }
+  const sendResults = await Promise.all(
+    adminIds.map((aid) =>
+      sendPhotoBuffer(
+        masterToken,
+        aid,
+        parsed.fileBuffer,
+        parsed.fileName,
+        parsed.mimeType,
+        caption,
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: '✅ Tasdiqlash', callback_data: `approve_pay:${payment.id}` },
+                { text: '❌ Rad etish', callback_data: `reject_pay:${payment.id}` },
+              ],
+            ],
+          },
+        }
+      )
+    )
   );
+  const okResult = sendResults.find((r) => r?.ok);
+  const tgRes = okResult || sendResults[0];
 
-  if (!tgRes.ok) {
+  if (!okResult) {
     return sendJson(res, 502, {
-      error: `Chekni adminga yuborishda xatolik: ${tgRes.description || 'Telegram xatosi'}`,
+      error: `Chekni adminga yuborishda xatolik: ${tgRes?.description || 'Telegram xatosi'}`,
     });
   }
 
-  const photos = tgRes.result?.photo;
+  const photos = okResult.result?.photo;
   const savedFileId = Array.isArray(photos) && photos.length > 0 ? photos[photos.length - 1].file_id : 'sent';
 
   await supabase

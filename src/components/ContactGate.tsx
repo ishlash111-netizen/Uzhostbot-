@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Bot, Loader2, Phone, ShieldCheck } from 'lucide-react';
+import { Loader2, Phone, ShieldCheck } from 'lucide-react';
 import { openTelegramBotLink, requestTelegramContact } from '../lib/telegram';
+import { AmbientGlassBackground, BrandLogo } from './BrandLogo';
 
 interface ContactGateProps {
   masterBotUsername: string;
@@ -32,7 +33,6 @@ export function ContactGate({
         return;
       }
 
-      // Telegram kontaktni webhook orqali saqlashi uchun qisqa tekshiruv
       let registered = false;
       for (let i = 0; i < 10; i += 1) {
         await new Promise((r) => setTimeout(r, 1200));
@@ -41,7 +41,7 @@ export function ContactGate({
       }
 
       if (!registered) {
-        onError("Kontakt yuborildi. Agar ochilmasa, sahifani yangilang.");
+        onError('Kontakt yuborildi. Agar ochilmasa, sahifani yangilang.');
       }
     } catch {
       onError("Kontakt so'rashda xatolik yuz berdi.");
@@ -51,17 +51,16 @@ export function ContactGate({
   };
 
   return (
-    <div className="min-h-screen w-full bg-white flex items-center justify-center px-5 py-10">
-      <div className="w-full max-w-sm flex flex-col items-center text-center gap-7">
-        <div className="w-16 h-16 rounded-2xl bg-[#2563EB] text-white flex items-center justify-center shadow-[0_8px_24px_-6px_rgba(37,99,235,0.45)]">
-          <Bot className="w-8 h-8" strokeWidth={2} />
-        </div>
+    <div className="min-h-screen w-full relative overflow-hidden bg-[#F4F8FF] flex items-center justify-center px-5 py-10">
+      <AmbientGlassBackground />
+      <div className="relative z-10 w-full max-w-sm liquid-glass-card rounded-[24px] p-6 flex flex-col items-center text-center gap-6">
+        <BrandLogo className="w-16 h-16" />
 
         <div className="flex flex-col gap-2">
-          <h1 className="text-[24px] font-bold tracking-tight text-[#0F172A]">
-            BotHost Uz
+          <h1 className="font-headline text-[26px] font-bold tracking-tight text-[#191B24]">
+            UzHosting
           </h1>
-          <p className="text-[14px] text-[#64748B] leading-relaxed">
+          <p className="text-[14px] text-[#424656] leading-relaxed">
             Ro&apos;yxatdan o&apos;tish va 7 kunlik bepul sinov muddatini ochish uchun telefon raqamingizni tasdiqlang.
           </p>
         </div>
@@ -71,7 +70,7 @@ export function ContactGate({
             type="button"
             disabled={waiting}
             onClick={handleRequestContact}
-            className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] active:bg-[#1D4ED8] disabled:opacity-70 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2"
+            className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-70 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(0,80,203,0.45)] transition-colors"
           >
             {waiting ? (
               <>
@@ -89,14 +88,14 @@ export function ContactGate({
           <button
             type="button"
             onClick={() => openTelegramBotLink(masterBotUsername)}
-            className="w-full h-11 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F172A] text-[14px] font-medium transition-colors"
+            className="w-full h-11 rounded-[14px] bg-white/80 border border-[#C2C6D8]/70 hover:bg-white text-[#191B24] text-[14px] font-medium transition-colors"
           >
             @{masterBotUsername} botida ochish
           </button>
         </div>
 
-        <div className="inline-flex items-center gap-1.5 text-[12px] text-[#64748B]">
-          <ShieldCheck className="w-4 h-4 text-[#2563EB] shrink-0" />
+        <div className="inline-flex items-center gap-1.5 text-[12px] text-[#424656]">
+          <ShieldCheck className="w-4 h-4 text-[#0050CB] shrink-0" />
           <span>Faqat sizning o&apos;z Telegram kontaktingiz qabul qilinadi</span>
         </div>
       </div>

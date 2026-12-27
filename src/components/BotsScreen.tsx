@@ -1,7 +1,9 @@
 import { useRef, useState } from 'react';
 import {
   Bot,
+  ChevronDown,
   ChevronRight,
+  Cloud,
   Plus,
   Upload,
   X,
@@ -9,6 +11,8 @@ import {
   Loader2,
   AlertTriangle,
   Clock,
+  Headphones,
+  Rocket,
 } from 'lucide-react';
 import type { BotItem, BotRequestItem, UserProfile } from '../types';
 import { api, ApiError, formatFileSize, formatDateUz } from '../lib/api';
@@ -20,6 +24,10 @@ interface BotsScreenProps {
   botRequests: BotRequestItem[];
   loading: boolean;
   isPreview: boolean;
+  sheetOpen: boolean;
+  sheetMode: 'constructor' | 'file';
+  onOpenSheet: (mode: 'constructor' | 'file') => void;
+  onCloseSheet: () => void;
   onOpenBot: (bot: BotItem) => void;
   onOpenPlans: () => void;
   onRefresh: () => Promise<void>;
@@ -29,20 +37,51 @@ interface BotsScreenProps {
 const ALLOWED_EXT = ['.py', '.js', '.zip', '.txt', '.json'];
 const MAX_SIZE_BYTES = 15 * 1024 * 1024;
 
+const GUIDE_ITEMS = [
+  {
+    id: 'token',
+    title: '1. @BotFather dan token olish',
+    steps: [
+      "Telegramda @BotFather botini oching va /newbot buyrug'ini yuboring.",
+      "Botingiz uchun nom va oxiri 'bot' bilan tugaydigan username tanlang.",
+      'Berilgan tokenni nusxalang va Konstruktorga joylang.',
+    ],
+  },
+  {
+    id: 'file',
+    title: '2. Tayyor bot faylini yuklash',
+    steps: [
+      "'.py', '.js', '.zip', '.txt' yoki '.json' (max 15 MB) faylni tanlang.",
+      'Kerak bo‘lsa talab yoki sharhlaringizni yozib yuboring.',
+      'Administrator faylingizni ko‘rib chiqib, serverga joylaydi.',
+    ],
+  },
+  {
+    id: 'payment',
+    title: "3. To'lov va avtomatik faollashtirish",
+    steps: [
+      'Tariflar bo‘limida Oylik yoki Yillik davrni tanlab to‘lov yarating.',
+      'Aniq noyob summani kartaga o‘tkazing — SMS orqali avtomatik tasdiqlanadi.',
+      'Yoki chek skrinshotini shu ilovaning o‘zidan yuklab yuboring.',
+    ],
+  },
+];
+
 export function BotsScreen({
   user,
   bots,
   botRequests,
   loading,
   isPreview,
+  sheetOpen,
+  sheetMode,
+  onOpenSheet,
+  onCloseSheet,
   onOpenBot,
   onOpenPlans,
   onRefresh,
   onToast,
 }: BotsScreenProps) {
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [mode, setMode] = useState<'constructor' | 'file'>('constructor');
-
   // Tezkor konstruktor holati
   const [token, setToken] = useState('');
   const [startText, setStartText] = useState('Assalomu alaykum! Botimizga xush kelibsiz.');
@@ -54,18 +93,14 @@ export function BotsScreen({
   const [submittingFile, setSubmittingFile] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [openGuideId, setOpenGuideId] = useState<string>('');
+
   const planLabel =
     user.effective_plan === 'business'
-      ? 'Biznes'
+      ? 'Business'
       : user.effective_plan === 'pro'
       ? 'Pro'
       : 'Free';
-
-  const handleOpenAdd = (initialMode: 'constructor' | 'file') => {
-    hapticLight();
-    setMode(initialMode);
-    setSheetOpen(true);
-  };
 
   const handleCreateBot = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -85,7 +120,7 @@ export function BotsScreen({
       hapticSuccess();
       setToken('');
       setStartText('Assalomu alaykum! Botimizga xush kelibsiz.');
-      setSheetOpen(false);
+      onCloseSheet();
       await onRefresh();
       onToast('success', `@${res.bot.bot_username} muvaffaqiyatli ulandi!`);
     } catch (err) {
@@ -133,9 +168,9 @@ export function BotsScreen({
       setSelectedFile(null);
       setFileNote('');
       if (fileInputRef.current) fileInputRef.current.value = '';
-      setSheetOpen(false);
+      onCloseSheet();
       await onRefresh();
-      onToast('success', 'Faylingiz adminga muvaffaqiyatli yuborildi.');
+      onToast('success', 'Faylingiz administratorlarga yuborildi.');
     } catch (err) {
       hapticError();
       onToast('error', err instanceof ApiError ? err.message : 'Fayl yuborishda xatolik yuz berdi.');
@@ -145,66 +180,50 @@ export function BotsScreen({
   };
 
   return (
-    <div className="flex flex-col gap-5">
-      {/* Top Header */}
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_-2px_rgba(37,99,235,0.4)]">
-            <Bot className="w-5 h-5" strokeWidth={2.2} />
-          </div>
-          <div>
-            <span className="text-[20px] font-bold tracking-tight text-[#0F172A] block leading-tight">
-              BotHost Uz
-            </span>
-            <span className="text-[11px] text-[#64748B] block">
-              Telegram Bot Hosting
-            </span>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => handleOpenAdd('file')}
-          className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-        >
-          <Upload className="w-3.5 h-3.5 text-[#2563EB]" />
-          <span>Fayl yuborish</span>
-        </button>
-      </header>
+    <div className="flex flex-col gap-4">
+      <section className="flex flex-col items-center text-center gap-1">
+        <h1 className="font-headline text-[24px] font-bold leading-[30px] tracking-[-0.25px] text-[#191B24]">
+          Xizmatlar
+        </h1>
+        <p className="text-[14px] text-[#424656] text-pretty">
+          Telegram botingiz uzluksiz ishlashi uchun bulutli yechimlar.
+        </p>
+      </section>
 
       {/* Plan Status Strip */}
       <section aria-label="Tarif holati">
         {user.is_expired ? (
-          <div className="bg-[#FEFCE8] border border-[#FACC15]/70 rounded-2xl px-4 py-3 flex items-center justify-between gap-3 shadow-xs">
+          <div className="liquid-glass-card-warning rounded-[20px] px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 min-w-0">
-              <AlertTriangle className="w-4 h-4 text-[#CA8A04] shrink-0" />
-              <span className="text-[13px] font-medium text-[#0F172A] leading-snug">
+              <AlertTriangle className="w-4 h-4 text-[#B45309] shrink-0" />
+              <span className="text-[13px] font-medium text-[#78350F] leading-snug">
                 Sinov muddati tugadi, Pro tarifini tanlang
               </span>
             </div>
             <button
               type="button"
               onClick={onOpenPlans}
-              className="text-[12px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] whitespace-nowrap shrink-0"
+              className="text-[12px] font-semibold text-[#0050CB] hover:underline whitespace-nowrap shrink-0"
             >
               Tariflar
             </button>
           </div>
         ) : (
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
+          <div className="liquid-glass-soft rounded-[20px] px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 min-w-0">
               <span
                 aria-hidden="true"
-                className="inline-block w-2.5 h-2.5 rounded-full bg-[#FACC15] ring-4 ring-[#FACC15]/20 shrink-0"
+                className="inline-block w-2.5 h-2.5 rounded-full bg-[#059669] ring-4 ring-[#059669]/15 shrink-0"
               />
-              <span className="text-[14px] font-medium text-[#0F172A] tabular-nums truncate">
-                {planLabel} • {user.days_left} kun qoldi
+              <span className="text-[13px] font-semibold text-[#191B24] tabular-nums truncate">
+                {planLabel} Tarif • {user.days_left} kun qoldi
               </span>
             </div>
             {user.effective_plan !== 'business' && (
               <button
                 type="button"
                 onClick={onOpenPlans}
-                className="text-[12px] font-semibold text-[#2563EB] hover:text-[#1D4ED8] whitespace-nowrap shrink-0"
+                className="text-[12px] font-semibold text-[#0050CB] hover:underline whitespace-nowrap shrink-0"
               >
                 {user.effective_plan === 'pro' ? 'Yangilash' : "Pro'ga o'tish"}
               </button>
@@ -213,40 +232,101 @@ export function BotsScreen({
         )}
       </section>
 
+      {/* Service 1: 24/7 Bot Hosting (exact design card) */}
+      <article className="w-full p-5 rounded-[20px] liquid-glass-card flex flex-col gap-3">
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-[14px] bg-[#F2F3FF] flex items-center justify-center text-[#0050CB] shrink-0">
+              <Cloud className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col">
+              <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+                24/7 Bot Hosting
+              </h2>
+              <span className="text-[12px] text-[#424656]">Python, Node.js, Go</span>
+            </div>
+          </div>
+          <span className="font-mono text-[12px] font-bold text-[#0050CB] tabular-nums">
+            99.98%
+          </span>
+        </header>
+        <p className="text-[14px] text-[#424656] leading-[20px]">
+          Tezkor konstruktor orqali botingizni 10 soniyada webhookga ulang yoki tayyor faylingizni yuklang.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            hapticLight();
+            onOpenSheet('constructor');
+          }}
+          className="w-full h-11 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_8px_18px_-6px_rgba(0,80,203,0.4)] transition-colors"
+        >
+          <Rocket className="w-4 h-4" />
+          <span>Yangi bot qo&apos;shish</span>
+        </button>
+      </article>
+
+      {/* Service 2: Featured Free Migration / File Upload with Yellow Accent (exact design card) */}
+      <article className="w-full p-5 rounded-[20px] liquid-glass-card-warning flex flex-col gap-3.5">
+        <header className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-[14px] bg-[#FEF3C7] flex items-center justify-center text-[#78350F] shrink-0">
+              <Headphones className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col">
+              <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+                Bepul ko&apos;chirish
+              </h2>
+              <span className="text-[12px] text-[#424656]">Texnik yordam &amp; Fayl yuklash</span>
+            </div>
+          </div>
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-[#F59E0B] text-[#191B24] text-[12px] font-semibold shrink-0">
+            Tavsiya
+          </span>
+        </header>
+        <p className="text-[14px] text-[#424656] leading-[20px]">
+          Mavjud bot faylingizni (.py, .js, .zip) yuboring — biz serverimizga uzilishlarsiz joylab beramiz.
+        </p>
+        <button
+          type="button"
+          onClick={() => {
+            hapticLight();
+            onOpenSheet('file');
+          }}
+          className="w-full h-11 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+        >
+          <Upload className="w-4 h-4" />
+          <span>Xizmatdan foydalanish</span>
+        </button>
+      </article>
+
       {/* Connected Bots Section */}
-      <section className="flex flex-col gap-3" aria-label="Ulangan botlar">
-        <div className="flex items-center justify-between">
-          <h1 className="text-[16px] font-semibold text-[#0F172A]">Botlarim</h1>
-          <span className="text-[13px] text-[#64748B] tabular-nums">
+      <section className="flex flex-col gap-2.5 pt-1" aria-label="Ulangan botlar">
+        <div className="flex items-center justify-between px-0.5">
+          <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+            Botlarim
+          </h2>
+          <span className="font-mono text-[12px] text-[#424656] tabular-nums">
             {bots.length} / {user.limits.max_bots} ta
           </span>
         </div>
 
         {loading ? (
-          <div className="flex flex-col gap-3">
-            {[1, 2].map((n) => (
-              <div
-                key={n}
-                className="h-[76px] rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] animate-pulse"
-              />
-            ))}
-          </div>
+          <div className="h-[74px] rounded-[20px] liquid-glass-soft animate-pulse" />
         ) : bots.length === 0 ? (
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col items-center text-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-[#EEF0FF] text-[#2563EB] flex items-center justify-center">
-              <Bot className="w-6 h-6" />
+          <div className="liquid-glass-card rounded-[20px] p-5 flex flex-col items-center text-center gap-2.5">
+            <div className="w-11 h-11 rounded-[14px] bg-[#F2F3FF] text-[#0050CB] flex items-center justify-center">
+              <Bot className="w-5 h-5" />
             </div>
-            <div className="flex flex-col gap-1">
-              <h2 className="text-[15px] font-semibold text-[#0F172A]">
-                Hozircha ulangan bot yo&apos;q
-              </h2>
-              <p className="text-[13px] text-[#64748B] leading-relaxed max-w-[260px]">
-                @BotFather tokenini kiritib tezkor bot yarating yoki tayyor bot faylini yuboring.
-              </p>
-            </div>
+            <p className="text-[14px] font-semibold text-[#191B24]">
+              Hozircha ulangan bot yo&apos;q
+            </p>
+            <p className="text-[12px] text-[#424656] max-w-[260px]">
+              Yuqoridagi tugma orqali birinchi botingizni 10 soniyada ishga tushiring.
+            </p>
           </div>
         ) : (
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-2.5">
             {bots.map((bot) => {
               const active = bot.is_active && !user.is_expired;
               return (
@@ -257,44 +337,42 @@ export function BotsScreen({
                     hapticLight();
                     onOpenBot(bot);
                   }}
-                  className="w-full text-left bg-white border border-[#E2E8F0] rounded-2xl p-3.5 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] active:scale-[0.99] transition-all shadow-[0_2px_8px_-4px_rgba(15,23,42,0.06)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB]"
+                  className="w-full text-left liquid-glass-card rounded-[20px] p-3.5 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center text-[14px] font-bold shrink-0 ${
-                        active
-                          ? 'bg-[#EEF0FF] text-[#2563EB]'
-                          : 'bg-[#F1F5F9] text-[#64748B]'
+                      className={`w-10 h-10 rounded-[14px] flex items-center justify-center text-[15px] font-bold shrink-0 ${
+                        active ? 'bg-[#0050CB] text-white' : 'bg-[#ECEDFA] text-[#424656]'
                       }`}
                     >
                       {(bot.bot_name || bot.bot_username || 'B').slice(0, 1).toUpperCase()}
                     </div>
-                    <div className="flex flex-col gap-0.5 min-w-0">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono text-[13px] font-semibold text-[#0F172A] truncate">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[13px] font-bold text-[#191B24] truncate">
                           @{bot.bot_username}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0 ${
                             active
-                              ? 'bg-[#DCFCE7] text-[#15803D]'
-                              : 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]'
+                              ? 'bg-[#D1FAE5] text-[#065F46]'
+                              : 'bg-[#ECEDFA] text-[#424656]'
                           }`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
-                              active ? 'bg-[#16A34A] animate-pulse' : 'bg-[#64748B]'
+                              active ? 'bg-[#059669] animate-pulse' : 'bg-[#727687]'
                             }`}
                           />
                           {active ? 'Faol' : "To'xtatilgan"}
                         </span>
                       </div>
-                      <p className="text-[12px] text-[#64748B] tabular-nums">
+                      <p className="text-[12px] text-[#424656] tabular-nums">
                         {bot.users_count} foydalanuvchi • {bot.buttons_count} tugma
                       </p>
                     </div>
                   </div>
-                  <ChevronRight className="w-5 h-5 text-[#64748B] shrink-0" />
+                  <ChevronRight className="w-5 h-5 text-[#424656] shrink-0" />
                 </button>
               );
             })}
@@ -302,37 +380,27 @@ export function BotsScreen({
         )}
       </section>
 
-      {/* Primary Action CTA */}
-      <button
-        type="button"
-        onClick={() => handleOpenAdd('constructor')}
-        className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] active:bg-[#1D4ED8] text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2"
-      >
-        <Plus className="w-5 h-5" />
-        <span>Yangi bot qo&apos;shish</span>
-      </button>
-
       {/* Recent Bot File Requests */}
       {botRequests.length > 0 && (
-        <section className="flex flex-col gap-3 pt-1" aria-label="Yuborilgan fayl arizalari">
-          <h2 className="text-[15px] font-semibold text-[#0F172A]">
+        <section className="flex flex-col gap-2.5 pt-1" aria-label="Yuborilgan fayl arizalari">
+          <h2 className="font-headline text-[16px] font-semibold text-[#191B24] px-0.5">
             Fayl arizalarim
           </h2>
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-2">
             {botRequests.map((req) => (
               <div
                 key={req.id}
-                className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-3.5 flex items-center justify-between gap-3"
+                className="liquid-glass-card rounded-[20px] p-3.5 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-xl bg-white border border-[#E2E8F0] text-[#2563EB] flex items-center justify-center shrink-0">
+                  <div className="w-9 h-9 rounded-[12px] bg-[#F2F3FF] text-[#0050CB] flex items-center justify-center shrink-0">
                     <FileCode2 className="w-4 h-4" />
                   </div>
                   <div className="min-w-0">
-                    <p className="font-mono text-[13px] font-medium text-[#0F172A] truncate">
+                    <p className="font-mono text-[13px] font-bold text-[#191B24] truncate">
                       {req.file_name}
                     </p>
-                    <p className="text-[12px] text-[#64748B] tabular-nums inline-flex items-center gap-1">
+                    <p className="text-[12px] text-[#424656] tabular-nums inline-flex items-center gap-1">
                       <Clock className="w-3 h-3" />
                       {formatDateUz(req.created_at)} • {formatFileSize(req.file_size)}
                     </p>
@@ -341,10 +409,10 @@ export function BotsScreen({
                 <span
                   className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
                     req.status === 'done'
-                      ? 'bg-[#DCFCE7] text-[#15803D]'
+                      ? 'bg-[#D1FAE5] text-[#065F46]'
                       : req.status === 'reviewed'
-                      ? 'bg-[#EEF0FF] text-[#2563EB]'
-                      : 'bg-[#FACC15] text-[#0F172A]'
+                      ? 'bg-[#EEF4FF] text-[#0050CB]'
+                      : 'bg-[#FEF3C7] text-[#78350F]'
                   }`}
                 >
                   {req.status === 'done'
@@ -359,86 +427,122 @@ export function BotsScreen({
         </section>
       )}
 
+      {/* Compact Guide Accordion */}
+      <section className="flex flex-col gap-2 pt-1" aria-label="Qisqa qo'llanma">
+        <h2 className="font-headline text-[16px] font-semibold text-[#191B24] px-0.5">
+          Qisqa qo&apos;llanma
+        </h2>
+        <div className="flex flex-col gap-2">
+          {GUIDE_ITEMS.map((item) => {
+            const isOpen = openGuideId === item.id;
+            return (
+              <div
+                key={item.id}
+                className="liquid-glass-card rounded-[18px] overflow-hidden"
+              >
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => setOpenGuideId(isOpen ? '' : item.id)}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left"
+                >
+                  <span className="text-[14px] font-semibold text-[#191B24]">
+                    {item.title}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 text-[#424656] shrink-0 transition-transform ${
+                      isOpen ? 'rotate-180 text-[#0050CB]' : ''
+                    }`}
+                  />
+                </button>
+                {isOpen && (
+                  <div className="px-4 pb-3.5 pt-1 border-t border-[#C2C6D8]/35">
+                    <ol className="flex flex-col gap-1.5 list-decimal list-inside text-[12px] text-[#424656] leading-relaxed">
+                      {item.steps.map((step, idx) => (
+                        <li key={idx}>{step}</li>
+                      ))}
+                    </ol>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
       {/* Add Bot / Submit File Bottom Sheet */}
       {sheetOpen && (
         <div
-          className="fixed inset-0 z-[70] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-end justify-center"
-          onClick={() => setSheetOpen(false)}
+          className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
+          onClick={onCloseSheet}
         >
           <div
-            className="w-full max-w-md bg-white rounded-t-3xl border-t border-[#E2E8F0] px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[90vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 rounded-full bg-[#CBD5E1] mx-auto" />
+            <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-bold text-[#0F172A]">
-                Yangi bot qo&apos;shish
+              <h2 className="font-headline text-[18px] font-bold text-[#191B24]">
+                Botni joylashtirish
               </h2>
               <button
                 type="button"
                 aria-label="Yopish"
-                onClick={() => setSheetOpen(false)}
-                className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B] hover:text-[#0F172A]"
+                onClick={onCloseSheet}
+                className="w-9 h-9 rounded-full bg-white/80 border border-white flex items-center justify-center text-[#424656]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* 2 Hosting Mode Segmented Switch */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0]">
+            {/* Segmented Mode Switch */}
+            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-white/75 border border-white">
               <button
                 type="button"
-                onClick={() => setMode('constructor')}
-                className={`h-10 rounded-xl text-[13px] font-semibold transition-colors whitespace-nowrap ${
-                  mode === 'constructor'
-                    ? 'bg-white text-[#2563EB] shadow-sm border border-[#E2E8F0]'
-                    : 'text-[#64748B] hover:text-[#0F172A]'
+                onClick={() => onOpenSheet('constructor')}
+                className={`h-9 rounded-full text-[13px] font-semibold transition-all whitespace-nowrap ${
+                  sheetMode === 'constructor'
+                    ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
+                    : 'text-[#424656]'
                 }`}
               >
                 Tezkor Konstruktor
               </button>
               <button
                 type="button"
-                onClick={() => setMode('file')}
-                className={`h-10 rounded-xl text-[13px] font-semibold transition-colors whitespace-nowrap ${
-                  mode === 'file'
-                    ? 'bg-white text-[#2563EB] shadow-sm border border-[#E2E8F0]'
-                    : 'text-[#64748B] hover:text-[#0F172A]'
+                onClick={() => onOpenSheet('file')}
+                className={`h-9 rounded-full text-[13px] font-semibold transition-all whitespace-nowrap ${
+                  sheetMode === 'file'
+                    ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
+                    : 'text-[#424656]'
                 }`}
               >
-                Bot faylini yuborish
+                Fayl yuborish
               </button>
             </div>
 
-            {mode === 'constructor' ? (
-              <form key="constructor-form" onSubmit={handleCreateBot} className="flex flex-col gap-4">
+            {sheetMode === 'constructor' ? (
+              <form onSubmit={handleCreateBot} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="bot-token"
-                    className="text-[13px] font-semibold text-[#0F172A]"
-                  >
+                  <label htmlFor="bot-token" className="text-[13px] font-semibold text-[#191B24]">
                     @BotFather tokeni
                   </label>
                   <input
-                    key="bot-token-input"
                     id="bot-token"
                     type="password"
-                    value={token ?? ''}
+                    value={token}
                     onChange={(e) => setToken(e.target.value)}
                     placeholder="1234567890:AAH..."
                     autoComplete="off"
-                    className="w-full h-11 px-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] font-mono text-[13px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent"
+                    className="w-full h-11 px-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 font-mono text-[13px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
                   />
-                  <span className="text-[12px] text-[#64748B]">
-                    Token bazada AES-256-GCM usulida shifrlangan holda saqlanadi.
+                  <span className="text-[12px] text-[#424656]">
+                    Token bazada AES-256-GCM usulida shifrlanib saqlanadi.
                   </span>
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="bot-start-text"
-                    className="text-[13px] font-semibold text-[#0F172A]"
-                  >
+                  <label htmlFor="bot-start-text" className="text-[13px] font-semibold text-[#191B24]">
                     /start javob matni
                   </label>
                   <textarea
@@ -447,14 +551,14 @@ export function BotsScreen({
                     value={startText}
                     onChange={(e) => setStartText(e.target.value)}
                     placeholder="Assalomu alaykum! Botimizga xush kelibsiz."
-                    className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent resize-none"
+                    className="w-full p-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                   />
                 </div>
 
                 <button
                   type="submit"
                   disabled={submittingBot}
-                  className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   {submittingBot ? (
                     <>
@@ -462,18 +566,20 @@ export function BotsScreen({
                       <span>Ulanmoqda...</span>
                     </>
                   ) : (
-                    <span>Botni ishga tushirish</span>
+                    <>
+                      <Plus className="w-4 h-4" />
+                      <span>Botni ishga tushirish</span>
+                    </>
                   )}
                 </button>
               </form>
             ) : (
-              <form key="file-form" onSubmit={handleSubmitFile} className="flex flex-col gap-4">
+              <form onSubmit={handleSubmitFile} className="flex flex-col gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-[13px] font-semibold text-[#0F172A]">
+                  <label className="text-[13px] font-semibold text-[#191B24]">
                     Tayyor bot fayli
                   </label>
                   <input
-                    key="bot-file-input"
                     ref={fileInputRef}
                     type="file"
                     accept=".py,.js,.zip,.txt,.json"
@@ -483,24 +589,24 @@ export function BotsScreen({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] hover:bg-[#F1F5F9] px-4 py-5 flex flex-col items-center justify-center gap-2 text-center transition-colors"
+                    className="w-full rounded-[16px] border border-dashed border-[#0050CB]/45 bg-white/75 hover:bg-white px-4 py-5 flex flex-col items-center justify-center gap-2 text-center transition-colors"
                   >
-                    <Upload className="w-6 h-6 text-[#2563EB]" />
+                    <Upload className="w-6 h-6 text-[#0050CB]" />
                     {selectedFile ? (
                       <div className="flex flex-col gap-0.5">
-                        <span className="font-mono text-[13px] font-medium text-[#0F172A] break-all">
+                        <span className="font-mono text-[13px] font-bold text-[#191B24] break-all">
                           {selectedFile.name}
                         </span>
-                        <span className="text-[12px] text-[#64748B] tabular-nums">
+                        <span className="text-[12px] text-[#424656] tabular-nums">
                           {formatFileSize(selectedFile.size)}
                         </span>
                       </div>
                     ) : (
                       <div className="flex flex-col gap-0.5">
-                        <span className="text-[14px] font-semibold text-[#0F172A]">
+                        <span className="text-[14px] font-semibold text-[#191B24]">
                           Faylni tanlash
                         </span>
-                        <span className="text-[12px] text-[#64748B]">
+                        <span className="text-[12px] text-[#424656]">
                           .py, .js, .zip, .txt, .json • max 15 MB
                         </span>
                       </div>
@@ -509,10 +615,7 @@ export function BotsScreen({
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label
-                    htmlFor="file-note"
-                    className="text-[13px] font-semibold text-[#0F172A]"
-                  >
+                  <label htmlFor="file-note" className="text-[13px] font-semibold text-[#191B24]">
                     Shart / sharh yozish (ixtiyoriy)
                   </label>
                   <textarea
@@ -520,20 +623,20 @@ export function BotsScreen({
                     rows={3}
                     value={fileNote}
                     onChange={(e) => setFileNote(e.target.value)}
-                    placeholder="Masalan: kuniga 100 ta buyurtma bo'ladi, admin ID va tokenni qo'shib bering..."
+                    placeholder="Masalan: admin ID va tokenni qo'shib serverga qo'yib bering..."
                     maxLength={1000}
-                    className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none focus:ring-2 focus:ring-[#2563EB] focus:border-transparent resize-none"
+                    className="w-full p-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                   />
                 </div>
 
-                <p className="text-[12px] text-[#64748B] leading-relaxed">
-                  Fayl server diskida saqlanmaydi — to&apos;g&apos;ridan-to&apos;g&apos;ri platforma administratoriga Telegram orqali yuboriladi.
+                <p className="text-[12px] text-[#424656] leading-relaxed">
+                  Fayl server diskida saqlanmaydi — to&apos;g&apos;ridan-to&apos;g&apos;ri platforma administratorlariga Telegram orqali yuboriladi.
                 </p>
 
                 <button
                   type="submit"
                   disabled={submittingFile}
-                  className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   {submittingFile ? (
                     <>

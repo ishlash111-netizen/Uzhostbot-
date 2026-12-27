@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import type { AdminDashboardData, AdminUserItem, PlanId } from '../types';
 import { api, ApiError, formatDateUz, formatFileSize, formatMoneyUz } from '../lib/api';
+import { AmbientGlassBackground } from './BrandLogo';
 
 interface AdminPageProps {
   onBackHome: () => void;
@@ -129,29 +130,31 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen w-full bg-white flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#2563EB]" />
+      <div className="min-h-screen w-full relative overflow-hidden bg-[#F4F8FF] flex items-center justify-center">
+        <AmbientGlassBackground />
+        <Loader2 className="relative z-10 w-8 h-8 animate-spin text-[#0050CB]" />
       </div>
     );
   }
 
   if (deniedMessage || !data) {
     return (
-      <div className="min-h-screen w-full bg-white flex items-center justify-center px-5">
-        <div className="w-full max-w-sm bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-6 flex flex-col items-center text-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-[#FEE2E2] text-[#DC2626] flex items-center justify-center">
+      <div className="min-h-screen w-full relative overflow-hidden bg-[#F4F8FF] flex items-center justify-center px-5">
+        <AmbientGlassBackground />
+        <div className="relative z-10 w-full max-w-sm liquid-glass-card rounded-[24px] p-6 flex flex-col items-center text-center gap-4">
+          <div className="w-12 h-12 rounded-[14px] bg-[#FFDAD6] text-[#BA1A1A] flex items-center justify-center">
             <Lock className="w-6 h-6" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <h1 className="text-[20px] font-bold text-[#0F172A]">Ruxsat yo&apos;q</h1>
-            <p className="text-[14px] text-[#64748B] leading-relaxed">
-              {deniedMessage || "Bu sahifa faqat platforma administratori (ADMIN_TG_ID) uchun ochiladi."}
+            <h1 className="font-headline text-[20px] font-bold text-[#191B24]">Ruxsat yo&apos;q</h1>
+            <p className="text-[14px] text-[#424656] leading-relaxed">
+              {deniedMessage || 'Bu sahifa faqat platforma administratorlari uchun ochiladi.'}
             </p>
           </div>
           <button
             type="button"
             onClick={onBackHome}
-            className="w-full h-11 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2"
+            className="w-full h-11 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2"
           >
             <ArrowLeft className="w-4 h-4" />
             <span>Bosh sahifaga qaytish</span>
@@ -162,30 +165,31 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   }
 
   return (
-    <div className="min-h-screen w-full bg-white">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-5 pb-12 flex flex-col gap-5">
+    <div className="min-h-screen w-full relative overflow-x-hidden bg-[#F4F8FF]">
+      <AmbientGlassBackground />
+      <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-5 pb-12 flex flex-col gap-5">
         <header className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={onBackHome}
               aria-label="Orqaga"
-              className="w-10 h-10 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#0F172A]"
+              className="w-10 h-10 rounded-full liquid-glass-soft flex items-center justify-center text-[#191B24]"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
               <div className="flex items-center gap-1.5">
-                <Shield className="w-4 h-4 text-[#2563EB]" />
-                <h1 className="text-[20px] font-bold text-[#0F172A]">Admin panel</h1>
+                <Shield className="w-4 h-4 text-[#0050CB]" />
+                <h1 className="font-headline text-[20px] font-bold text-[#191B24]">Admin panel</h1>
               </div>
-              <p className="text-[12px] text-[#64748B]">BotHost Uz to&apos;liq boshqaruvi</p>
+              <p className="text-[12px] text-[#424656]">UzHosting to&apos;liq boshqaruvi</p>
             </div>
           </div>
           <button
             type="button"
             onClick={load}
-            className="h-9 px-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] font-semibold text-[#0F172A] hover:bg-[#F1F5F9] inline-flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-full liquid-glass-soft text-[13px] font-semibold text-[#191B24] inline-flex items-center gap-1.5"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Yangilash</span>
@@ -194,34 +198,34 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
 
         {/* KPI Cards */}
         <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4">
-            <p className="text-[12px] text-[#64748B]">Foydalanuvchilar</p>
-            <p className="text-[22px] font-bold text-[#0F172A] tabular-nums mt-1">
+          <div className="liquid-glass-card rounded-[20px] p-4">
+            <p className="text-[12px] text-[#424656]">Foydalanuvchilar</p>
+            <p className="font-mono text-[22px] font-bold text-[#191B24] tabular-nums mt-1">
               {data.stats.users_count}
             </p>
           </div>
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4">
-            <p className="text-[12px] text-[#64748B]">Faol / Jami botlar</p>
-            <p className="text-[22px] font-bold text-[#0F172A] tabular-nums mt-1">
+          <div className="liquid-glass-card rounded-[20px] p-4">
+            <p className="text-[12px] text-[#424656]">Faol / Jami botlar</p>
+            <p className="font-mono text-[22px] font-bold text-[#191B24] tabular-nums mt-1">
               {data.stats.active_bots_count} / {data.stats.bots_count}
             </p>
           </div>
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4">
-            <p className="text-[12px] text-[#64748B]">Kutilayotgan to&apos;lovlar</p>
-            <p className="text-[22px] font-bold text-[#0F172A] tabular-nums mt-1">
+          <div className="liquid-glass-card rounded-[20px] p-4">
+            <p className="text-[12px] text-[#424656]">Kutilayotgan to&apos;lovlar</p>
+            <p className="font-mono text-[22px] font-bold text-[#0050CB] tabular-nums mt-1">
               {data.stats.pending_payments_count}
             </p>
           </div>
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4">
-            <p className="text-[12px] text-[#64748B]">Jami tushum</p>
-            <p className="text-[18px] font-bold text-[#0F172A] tabular-nums mt-1">
+          <div className="liquid-glass-card rounded-[20px] p-4">
+            <p className="text-[12px] text-[#424656]">Jami tushum</p>
+            <p className="font-mono text-[18px] font-bold text-[#191B24] tabular-nums mt-1">
               {formatMoneyUz(data.stats.revenue_total)}
             </p>
           </div>
         </section>
 
         {/* Segmented Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] overflow-x-auto">
+        <div className="flex items-center gap-1 p-1 rounded-full bg-white/75 backdrop-blur-xl border border-white overflow-x-auto shadow-[0_8px_24px_-10px_rgba(0,80,203,0.1)]">
           {(
             [
               { id: 'payments', label: `To'lovlar (${data.stats.pending_payments_count})` },
@@ -235,10 +239,10 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               key={item.id}
               type="button"
               onClick={() => setTab(item.id)}
-              className={`h-9 px-3.5 rounded-xl text-[13px] font-semibold whitespace-nowrap transition-colors ${
+              className={`h-9 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-all ${
                 tab === item.id
-                  ? 'bg-white text-[#2563EB] border border-[#E2E8F0] shadow-sm'
-                  : 'text-[#64748B] hover:text-[#0F172A]'
+                  ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
+                  : 'text-[#424656] hover:text-[#191B24]'
               }`}
             >
               {item.label}
@@ -264,7 +268,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                   onClick={() => setPaymentFilter(f.id)}
                   className={`h-8 px-3 rounded-full text-[12px] font-semibold whitespace-nowrap border ${
                     paymentFilter === f.id
-                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      ? 'bg-[#0050CB] text-white border-[#0050CB]'
                       : 'bg-white text-[#64748B] border-[#E2E8F0]'
                   }`}
                 >
@@ -281,7 +285,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               filteredPayments.map((p) => (
                 <div
                   key={p.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="liquid-glass-card rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -315,7 +319,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                         }
                         className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1"
                       >
-                        <ImageIcon className="w-3.5 h-3.5 text-[#2563EB]" />
+                        <ImageIcon className="w-3.5 h-3.5 text-[#0050CB]" />
                         <span>Chek</span>
                       </button>
                     )}
@@ -332,7 +336,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                               "To'lov tasdiqlandi."
                             )
                           }
-                          className="h-9 px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-[13px] font-semibold inline-flex items-center gap-1"
+                          className="h-9 px-3 rounded-xl bg-[#0050CB] hover:bg-[#0066FF] text-white text-[13px] font-semibold inline-flex items-center gap-1"
                         >
                           <Check className="w-4 h-4" />
                           <span>Tasdiqlash</span>
@@ -383,11 +387,11 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               data.requests.map((r) => (
                 <div
                   key={r.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-2.5"
+                  className="liquid-glass-card rounded-[20px] p-4 flex flex-col gap-2.5"
                 >
                   <div className="flex items-start justify-between gap-3 flex-wrap">
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <FileCode2 className="w-5 h-5 text-[#2563EB] shrink-0 mt-0.5" />
+                      <FileCode2 className="w-5 h-5 text-[#0050CB] shrink-0 mt-0.5" />
                       <div className="min-w-0">
                         <p className="font-mono text-[14px] font-semibold text-[#0F172A] break-all">
                           {r.file_name}
@@ -409,7 +413,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                             });
                             setDmText('');
                           }}
-                          className="h-9 px-2.5 rounded-xl bg-[#EEF0FF] text-[#2563EB] text-[12px] font-semibold inline-flex items-center gap-1"
+                          className="h-9 px-2.5 rounded-xl bg-[#EEF0FF] text-[#0050CB] text-[12px] font-semibold inline-flex items-center gap-1"
                         >
                           <MessageSquare className="w-3.5 h-3.5" />
                           <span>Xabar</span>
@@ -459,14 +463,14 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
                 placeholder="Ism, username, telefon yoki TG ID bo'yicha qidirish..."
-                className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
               />
             </div>
 
             {filteredUsers.map((u) => (
               <div
                 key={u.tg_user_id}
-                className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                className="liquid-glass-card rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -496,7 +500,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                       setGrantPlan('pro');
                       setGrantDays(30);
                     }}
-                    className="h-9 px-3 rounded-xl bg-[#EEF0FF] text-[#2563EB] text-[12px] font-semibold inline-flex items-center gap-1"
+                    className="h-9 px-3 rounded-xl bg-[#EEF0FF] text-[#0050CB] text-[12px] font-semibold inline-flex items-center gap-1"
                   >
                     <Gift className="w-3.5 h-3.5" />
                     <span>Tarif berish</span>
@@ -509,7 +513,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                     }}
                     className="h-9 px-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1"
                   >
-                    <MessageSquare className="w-3.5 h-3.5 text-[#2563EB]" />
+                    <MessageSquare className="w-3.5 h-3.5 text-[#0050CB]" />
                     <span>Xabar</span>
                   </button>
                   <button
@@ -552,7 +556,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                   value={botSearch}
                   onChange={(e) => setBotSearch(e.target.value)}
                   placeholder="Bot username yoki egasi bo'yicha qidirish..."
-                  className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                  className="w-full h-10 pl-10 pr-4 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
                 />
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -597,10 +601,10 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               filteredBots.map((b) => (
                 <div
                   key={b.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  className="liquid-glass-card rounded-[20px] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <Bot className="w-5 h-5 text-[#2563EB] shrink-0" />
+                    <Bot className="w-5 h-5 text-[#0050CB] shrink-0" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="font-mono text-[14px] font-semibold text-[#0F172A] truncate">
@@ -666,9 +670,9 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
 
         {/* Global Broadcast */}
         {tab === 'broadcast' && (
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 flex flex-col gap-4">
+          <div className="liquid-glass-card rounded-[20px] p-5 flex flex-col gap-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#2563EB] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#0050CB] flex items-center justify-center">
                 <Megaphone className="w-5 h-5" />
               </div>
               <div>
@@ -700,7 +704,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                     onClick={() => setBroadcastTarget(t.id)}
                     className={`h-9 px-3 rounded-xl text-[12px] font-semibold border transition-colors ${
                       broadcastTarget === t.id
-                        ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                        ? 'bg-[#0050CB] text-white border-[#0050CB]'
                         : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
                     }`}
                   >
@@ -720,7 +724,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                 value={broadcastText}
                 onChange={(e) => setBroadcastText(e.target.value)}
                 placeholder="Yangilik, aksiyalar yoki texnik xabar matnini yozing..."
-                className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
               />
               <span className="text-[11px] text-[#64748B] text-right tabular-nums">
                 {broadcastText.length} / 3500
@@ -744,7 +748,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                   setBroadcastText('');
                 }
               }}
-              className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
+              className="w-full h-12 rounded-2xl bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
             >
               {busyId === 'broadcast-all' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -785,7 +789,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
               onChange={(e) => setDmText(e.target.value)}
               placeholder="Foydalanuvchiga xabar yozing..."
               maxLength={3500}
-              className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+              className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
             />
             <button
               type="button"
@@ -798,7 +802,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                 );
                 if (res?.ok) setDmTarget(null);
               }}
-              className="w-full h-11 rounded-2xl bg-[#2563EB] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
+              className="w-full h-11 rounded-2xl bg-[#0050CB] text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-60"
             >
               <Send className="w-4 h-4" />
               <span>Yuborish</span>
@@ -837,7 +841,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                   onClick={() => setGrantPlan(p)}
                   className={`h-10 rounded-xl text-[13px] font-semibold border uppercase ${
                     grantPlan === p
-                      ? 'bg-[#2563EB] text-white border-[#2563EB]'
+                      ? 'bg-[#0050CB] text-white border-[#0050CB]'
                       : 'bg-[#F8FAFC] text-[#0F172A] border-[#E2E8F0]'
                   }`}
                 >
@@ -855,7 +859,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                     onClick={() => setGrantDays(d)}
                     className={`h-9 rounded-xl text-[12px] font-semibold border ${
                       grantDays === d
-                        ? 'bg-[#EEF0FF] text-[#2563EB] border-[#2563EB]'
+                        ? 'bg-[#EEF0FF] text-[#0050CB] border-[#0050CB]'
                         : 'bg-white text-[#0F172A] border-[#E2E8F0]'
                     }`}
                   >
@@ -888,7 +892,7 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
                 );
                 if (res?.ok) setGrantTarget(null);
               }}
-              className="w-full h-11 rounded-2xl bg-[#2563EB] text-white text-[14px] font-semibold disabled:opacity-60"
+              className="w-full h-11 rounded-2xl bg-[#0050CB] text-white text-[14px] font-semibold disabled:opacity-60"
             >
               Faollashtirish
             </button>

@@ -19,25 +19,23 @@ export function Toast({ toast, onClose }: ToastProps) {
     <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[100] w-[calc(100%-32px)] max-w-md pointer-events-none">
       <div
         role="status"
-        className={`pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-2xl border shadow-[0_8px_24px_-4px_rgba(15,23,42,0.12)] ${
-          isSuccess
-            ? 'bg-white border-[#DCFCE7] text-[#15803D]'
-            : 'bg-white border-[#FEE2E2] text-[#B91C1C]'
+        className={`pointer-events-auto liquid-glass-card flex items-center gap-2.5 px-4 py-3 rounded-[20px] ${
+          isSuccess ? 'border-[#059669]/35' : 'border-[#BA1A1A]/35'
         }`}
       >
         {isSuccess ? (
-          <CheckCircle2 className="w-5 h-5 shrink-0 text-[#16A34A]" />
+          <CheckCircle2 className="w-5 h-5 shrink-0 text-[#059669]" />
         ) : (
-          <AlertCircle className="w-5 h-5 shrink-0 text-[#DC2626]" />
+          <AlertCircle className="w-5 h-5 shrink-0 text-[#BA1A1A]" />
         )}
-        <span className="text-[13px] font-medium text-[#0F172A] flex-1 leading-snug">
+        <span className="text-[13px] font-medium text-[#191B24] flex-1 leading-snug">
           {toast.text}
         </span>
         <button
           type="button"
           onClick={onClose}
           aria-label="Yopish"
-          className="p-1 rounded-full text-[#64748B] hover:text-[#0F172A] transition-colors"
+          className="p-1 rounded-full text-[#424656] hover:text-[#191B24] transition-colors"
         >
           <X className="w-4 h-4" />
         </button>

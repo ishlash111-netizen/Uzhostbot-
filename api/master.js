@@ -1,6 +1,6 @@
 import { getSupabase } from '../lib/supabase.js';
 import { safeEqual } from '../lib/crypto.js';
-import { getAdminTgId, isAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
+import { getAdminTgIds, isAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
 import { calculateExtendedExpiry, formatMoney, getEffectivePlan, getPlanConfig } from '../lib/plans.js';
 import {
   answerCallbackQuery,
@@ -109,7 +109,8 @@ export default async function handler(req, res) {
       configured: {
         master_bot_token: Boolean(String(process.env.MASTER_BOT_TOKEN || '').trim()),
         master_webhook_secret: Boolean(expectedSecret),
-        admin_tg_id: Boolean(getAdminTgId()),
+        admin_tg_id: getAdminTgIds().length > 0,
+        admins_count: getAdminTgIds().length,
         supabase_url: Boolean(String(process.env.SUPABASE_URL || '').trim()),
         supabase_service_role_key: Boolean(String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim()),
         encryption_key: /^[0-9a-fA-F]{64}$/.test(String(process.env.ENCRYPTION_KEY || '').trim()),
@@ -476,8 +477,8 @@ export default async function handler(req, res) {
     const hasPhoto = Boolean(message.photo && message.photo.length > 0);
     const hasDoc = Boolean(message.document && message.document.file_id);
     if (hasPhoto || hasDoc) {
-      const adminId = getAdminTgId();
-      if (!adminId) {
+      const adminIds = getAdminTgIds();
+      if (adminIds.length === 0) {
         await sendMessage(token, chatId, "⚙️ Admin sozlamalari hali yakunlanmagan.");
         return sendJson(res, 200, { ok: true });
       }
@@ -537,17 +538,19 @@ export default async function handler(req, res) {
         ],
       };
 
-      if (hasPhoto) {
-        await sendPhoto(token, adminId, fileId, caption, { reply_markup: replyMarkup });
-      } else {
-        await callTelegram(token, 'sendDocument', {
-          chat_id: adminId,
-          document: fileId,
-          caption,
-          parse_mode: 'HTML',
-          reply_markup: replyMarkup,
-        });
-      }
+      await Promise.allSettled(
+        adminIds.map((aid) =>
+          hasPhoto
+            ? sendPhoto(token, aid, fileId, caption, { reply_markup: replyMarkup })
+            : callTelegram(token, 'sendDocument', {
+                chat_id: aid,
+                document: fileId,
+                caption,
+                parse_mode: 'HTML',
+                reply_markup: replyMarkup,
+              })
+        )
+      );
 
       await sendBotSticker(token, chatId, 'payment');
       await sendMessage(

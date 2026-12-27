@@ -184,8 +184,8 @@ export default async function handler(req, res) {
 
     if (action === 'send_receipt_to_admin') {
       const paymentId = String(body.payment_id || '').trim();
-      const adminId = getAdminTgId();
-      if (!adminId || !masterToken) {
+      const targetAdminId = auth.tgUser?.tg_user_id || getAdminTgId();
+      if (!targetAdminId || !masterToken) {
         return sendJson(res, 500, { error: 'ADMIN_TG_ID yoki MASTER_BOT_TOKEN sozlanmagan' });
       }
       const { data: payment } = await supabase
@@ -219,7 +219,7 @@ export default async function handler(req, res) {
             }
           : {};
 
-      const resPhoto = await sendPhoto(masterToken, adminId, payment.receipt_file_id, caption, extra);
+      const resPhoto = await sendPhoto(masterToken, targetAdminId, payment.receipt_file_id, caption, extra);
       if (!resPhoto.ok) {
         return sendJson(res, 502, { error: resPhoto.description || 'Chekni yuborib bo‘lmadi' });
       }

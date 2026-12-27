@@ -1,4 +1,4 @@
-import { Bot, Gem, BookOpen, User } from 'lucide-react';
+import { Home, Box, Layers, User } from 'lucide-react';
 import type { AppTab } from '../types';
 import { hapticLight } from '../lib/telegram';
 
@@ -7,10 +7,10 @@ interface FloatingNavProps {
   onChange: (tab: AppTab) => void;
 }
 
-const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof Bot }> = [
-  { id: 'bots', label: 'Botlar', icon: Bot },
-  { id: 'plans', label: 'Tariflar', icon: Gem },
-  { id: 'guide', label: 'Yordam', icon: BookOpen },
+const NAV_ITEMS: Array<{ id: AppTab; label: string; icon: typeof Home }> = [
+  { id: 'home', label: 'Asosiy', icon: Home },
+  { id: 'services', label: 'Xizmatlar', icon: Box },
+  { id: 'plans', label: 'Tariflar', icon: Layers },
   { id: 'profile', label: 'Profil', icon: User },
 ];
 
@@ -18,7 +18,7 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
   return (
     <nav
       aria-label="Asosiy navigatsiya"
-      className="fixed bottom-safe-offset left-1/2 -translate-x-1/2 z-50 inline-flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-full bg-white/95 backdrop-blur-md border border-[#E2E8F0] shadow-[0_10px_28px_-6px_rgba(15,23,42,0.12)]"
+      className="fixed bottom-safe-offset left-1/2 -translate-x-1/2 w-[calc(100%-32px)] max-w-[366px] z-40 rounded-full liquid-glass-dock p-1.5 grid grid-cols-4 gap-1"
     >
       {NAV_ITEMS.map((item) => {
         const Icon = item.icon;
@@ -33,14 +33,14 @@ export function FloatingNav({ activeTab, onChange }: FloatingNavProps) {
               hapticLight();
               onChange(item.id);
             }}
-            className={`inline-flex flex-col items-center justify-center min-w-[66px] h-12 px-2.5 rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] ${
+            className={`flex flex-col items-center justify-center py-2 px-1 rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0050CB] ${
               isActive
-                ? 'bg-[#EEF0FF] text-[#2563EB]'
-                : 'text-[#64748B] hover:text-[#0F172A] hover:bg-[#F8FAFC]'
+                ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
+                : 'text-[#424656] hover:text-[#191B24]'
             }`}
           >
             <Icon className="w-[19px] h-[19px]" strokeWidth={isActive ? 2.3 : 1.9} />
-            <span className={`text-[10px] leading-none mt-1 ${isActive ? 'font-bold' : 'font-medium'}`}>
+            <span className="text-[11px] font-medium leading-[14px] mt-0.5 tracking-[0.1px]">
               {item.label}
             </span>
           </button>

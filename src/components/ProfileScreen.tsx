@@ -1,99 +1,125 @@
-import { Bot, ChevronRight, Phone, Shield, Star } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  Calendar,
+  ChevronRight,
+  CreditCard,
+  ImagePlus,
+  Loader2,
+  LogOut,
+  Shield,
+  Upload,
+} from 'lucide-react';
 import type { PaymentItem, UserProfile } from '../types';
-import { formatDateUz, formatMoneyUz } from '../lib/api';
-import { hapticLight } from '../lib/telegram';
+import { api, ApiError, formatDateUz, formatMoneyUz } from '../lib/api';
+import { closeTelegramApp, hapticError, hapticLight, hapticSuccess } from '../lib/telegram';
 
 interface ProfileScreenProps {
   user: UserProfile;
   payments: PaymentItem[];
   onOpenAdmin?: () => void;
+  onOpenPlans: () => void;
+  onRefresh: () => Promise<void>;
+  onToast: (type: 'success' | 'error', text: string) => void;
 }
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'BH';
+  if (parts.length === 0) return 'UZ';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-export function ProfileScreen({ user, payments, onOpenAdmin }: ProfileScreenProps) {
+export function ProfileScreen({
+  user,
+  payments,
+  onOpenAdmin,
+  onOpenPlans,
+  onRefresh,
+  onToast,
+}: ProfileScreenProps) {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const planName =
     user.effective_plan === 'business'
-      ? 'Biznes'
+      ? 'Business Tarif'
       : user.effective_plan === 'pro'
-      ? 'Pro'
-      : 'Free';
+      ? 'Pro Tarif'
+      : 'Start Tarif';
+
+  const pendingPayment = payments.find((p) => p.status === 'pending') || null;
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      onToast('error', 'Faqat rasm formatidagi chek (PNG, JPG) qabul qilinadi.');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      onToast('error', 'Rasm hajmi 10 MB dan oshmasligi kerak.');
+      e.target.value = '';
+      return;
+    }
+    setSelectedFile(file);
+  };
+
+  const handleUploadReceipt = async () => {
+    if (!pendingPayment) {
+      onToast('error', "Avval 'Tariflar' bo'limidan to'lov arizasini yarating.");
+      onOpenPlans();
+      return;
+    }
+    if (!selectedFile) {
+      fileInputRef.current?.click();
+      return;
+    }
+
+    setUploading(true);
+    try {
+      await api.uploadPaymentReceipt(pendingPayment.id, selectedFile);
+      hapticSuccess();
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      await onRefresh();
+      onToast('success', 'Chek administratorlarga yuborildi!');
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : 'Chekni yuborishda xatolik.');
+    } finally {
+      setUploading(false);
+    }
+  };
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex items-center gap-2.5">
-        <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_-2px_rgba(37,99,235,0.4)]">
-          <Bot className="w-5 h-5" strokeWidth={2.2} />
-        </div>
-        <div>
-          <h1 className="text-[20px] font-bold tracking-tight text-[#0F172A] leading-tight">
-            Profil
-          </h1>
-          <p className="text-[11px] text-[#64748B]">Hisob va to&apos;lovlar tarixi</p>
-        </div>
-      </header>
+    <div className="flex flex-col gap-4">
+      <h1 className="font-headline text-[24px] font-bold leading-[30px] tracking-[-0.25px] text-[#191B24] text-center">
+        Profil va hisob
+      </h1>
 
-      {/* User Card */}
-      <article className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-4 shadow-[0_2px_10px_-4px_rgba(15,23,42,0.05)]">
-        <div className="flex items-center gap-3.5">
-          <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#2563EB] to-[#1D4ED8] text-white flex items-center justify-center text-[18px] font-bold shrink-0 shadow-sm">
+      {/* User Identity Glass Card */}
+      <article className="p-4 rounded-[20px] liquid-glass-card flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-12 h-12 rounded-full bg-[#0050CB] text-white flex items-center justify-center font-headline text-[18px] font-bold shrink-0 shadow-sm">
             {getInitials(user.full_name)}
           </div>
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-[16px] font-semibold text-[#0F172A] truncate">
-                {user.full_name}
-              </h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FACC15] text-[#0F172A] text-[11px] font-bold shrink-0">
-                <Star className="w-3 h-3 fill-current" />
-                {planName}
-              </span>
-            </div>
-            <span className="font-mono text-[13px] text-[#64748B] tabular-nums">
-              ID: {user.tg_user_id}
-              {user.username ? ` • @${user.username}` : ''}
+          <div className="flex flex-col min-w-0">
+            <h2 className="text-[16px] font-semibold text-[#191B24] truncate">
+              {user.full_name}
+            </h2>
+            <span className="text-[12px] text-[#424656] truncate">
+              {user.username ? `@${user.username}` : user.phone || 'Tasdiqlangan'}
             </span>
           </div>
         </div>
-
-        <div className="pt-3 border-t border-[#E2E8F0] flex flex-col gap-2 text-[13px]">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#64748B] inline-flex items-center gap-1.5">
-              <Phone className="w-3.5 h-3.5" />
-              Telefon
-            </span>
-            <span className="font-mono font-medium text-[#0F172A] tabular-nums">
-              {user.phone || 'Tasdiqlanmagan'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#64748B]">Amal qilish muddati</span>
-            <span className="font-semibold text-[#0F172A] tabular-nums">
-              {user.plan_expires_at ? formatDateUz(user.plan_expires_at) : '—'}
-              {!user.is_expired && user.days_left > 0 ? ` (${user.days_left} kun)` : ''}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#64748B]">Ulangan botlar</span>
-            <span className="font-semibold text-[#0F172A] tabular-nums">
-              {user.bots_count} / {user.limits.max_bots}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[#64748B]">Tugmalar limiti</span>
-            <span className="font-semibold text-[#0F172A] tabular-nums">
-              {user.limits.max_buttons} ta / bot
-            </span>
-          </div>
-        </div>
+        <span className="font-mono text-[12px] text-[#424656] tabular-nums shrink-0">
+          ID: {user.tg_user_id}
+        </span>
       </article>
 
-      {/* Admin Panel Shortcut */}
+      {/* Admin Panel Shortcut (visible for all admins including 5830891629) */}
       {user.is_admin && onOpenAdmin && (
         <button
           type="button"
@@ -101,82 +127,198 @@ export function ProfileScreen({ user, payments, onOpenAdmin }: ProfileScreenProp
             hapticLight();
             onOpenAdmin();
           }}
-          className="w-full bg-[#0F172A] hover:bg-[#1E293B] text-white rounded-2xl p-4 flex items-center justify-between gap-3 transition-colors shadow-sm"
+          className="w-full p-4 rounded-[20px] bg-gradient-to-r from-[#0050CB] to-[#0066FF] text-white flex items-center justify-between gap-3 shadow-[0_12px_28px_-8px_rgba(0,80,203,0.45)] active:scale-[0.99] transition-transform"
         >
           <div className="flex items-center gap-3">
-            <span className="w-10 h-10 rounded-xl bg-[#2563EB] text-white inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[14px] bg-white/18 inline-flex items-center justify-center shrink-0">
               <Shield className="w-5 h-5" />
             </span>
             <div className="text-left">
-              <p className="text-[15px] font-semibold">Admin Panel</p>
-              <p className="text-[12px] text-[#94A3B8]">
-                To&apos;lovlar, botlar, foydalanuvchilar va xabarnomalar
+              <p className="text-[15px] font-bold">Admin Panel</p>
+              <p className="text-[12px] text-white/80">
+                To&apos;lovlar, botlar, foydalanuvchilar va xabarlar
               </p>
             </div>
           </div>
-          <ChevronRight className="w-5 h-5 text-[#94A3B8] shrink-0" />
+          <ChevronRight className="w-5 h-5 text-white/80 shrink-0" />
         </button>
       )}
 
+      {/* Active Plan & Status Card */}
+      <article className="w-full p-5 rounded-[20px] liquid-glass-card flex flex-col gap-4">
+        <header className="flex items-start justify-between gap-2">
+          <div className="flex flex-col gap-1">
+            <span className="text-[12px] font-medium text-[#424656]">Joriy holat</span>
+            <span className="font-mono text-[22px] font-bold text-[#191B24] tabular-nums leading-tight">
+              {user.is_expired ? 'Muddati tugagan' : `${user.days_left} kun qoldi`}
+            </span>
+          </div>
+          <span
+            role="status"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[12px] font-semibold shrink-0 ${
+              user.is_expired
+                ? 'bg-[#FEF3C7] text-[#78350F]'
+                : 'bg-[#D1FAE5] text-[#065F46]'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                user.is_expired ? 'bg-[#F59E0B]' : 'bg-[#059669]'
+              }`}
+              aria-hidden="true"
+            />
+            <span>{planName}</span>
+          </span>
+        </header>
+
+        <div className="p-3 rounded-[14px] bg-[#F2F3FF]/85 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-[#0050CB] shrink-0" />
+            <span className="text-[12px] text-[#424656]">Amal qilish muddati</span>
+          </div>
+          <span className="font-mono text-[12px] font-bold text-[#191B24] tabular-nums">
+            {user.plan_expires_at ? formatDateUz(user.plan_expires_at) : '—'}
+          </span>
+        </div>
+
+        <footer className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              hapticLight();
+              onOpenPlans();
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-3 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] text-white text-[13px] font-semibold shadow-sm transition-colors"
+          >
+            <CreditCard className="w-4 h-4" />
+            <span>To&apos;ldirish</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              hapticLight();
+              onOpenPlans();
+            }}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-3 rounded-[14px] bg-white/80 border border-[#C2C6D8]/70 text-[#0050CB] text-[13px] font-semibold hover:bg-white transition-colors"
+          >
+            <span>Tarifni o&apos;zgartirish</span>
+          </button>
+        </footer>
+      </article>
+
+      {/* Payment Screenshot Upload (exact design card) */}
+      <section className="flex flex-col gap-2.5">
+        <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+          To&apos;lovni tasdiqlash
+        </h2>
+        <div className="p-4 rounded-[20px] liquid-glass-card flex flex-col gap-3">
+          <label className="p-5 rounded-[14px] bg-[#F2F3FF]/65 border border-dashed border-[#0050CB]/45 hover:border-[#0050CB] transition-colors flex flex-col items-center justify-center gap-2 text-center cursor-pointer">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={handleFileChange}
+            />
+            <div className="w-11 h-11 rounded-full bg-white text-[#0050CB] flex items-center justify-center shadow-sm">
+              <ImagePlus className="w-5 h-5" />
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-[15px] font-semibold text-[#191B24] break-all">
+                {selectedFile ? selectedFile.name : 'Skrinshotni yuklang'}
+              </span>
+              <span className="text-[12px] text-[#424656]">
+                {selectedFile
+                  ? 'Yuklashga tayyor'
+                  : pendingPayment
+                  ? `Kutilayotgan: ${formatMoneyUz(pendingPayment.unique_amount)}`
+                  : "To'lov cheki (PNG, JPG • 10 MB gacha)"}
+              </span>
+            </div>
+          </label>
+
+          <button
+            type="button"
+            disabled={uploading}
+            onClick={handleUploadReceipt}
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold shadow-sm transition-colors"
+          >
+            {uploading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Upload className="w-4 h-4" />
+            )}
+            <span>{uploading ? 'Yuborilmoqda...' : 'Chekni yuborish'}</span>
+          </button>
+        </div>
+      </section>
+
       {/* Payment History */}
-      <section className="flex flex-col gap-3" aria-label="To'lovlar tarixi">
-        <h2 className="text-[16px] font-semibold text-[#0F172A]">
+      <section className="flex flex-col gap-2.5" aria-label="To'lovlar tarixi">
+        <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
           To&apos;lovlar tarixi
         </h2>
-
-        {payments.length === 0 ? (
-          <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-6 text-center text-[13px] text-[#64748B]">
-            Hozircha to&apos;lovlar tarixi bo&apos;sh.
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {payments.map((payment) => {
+        <div className="p-4 rounded-[20px] liquid-glass-card flex flex-col gap-3">
+          {payments.length === 0 ? (
+            <p className="text-[13px] text-[#424656] text-center py-4">
+              Hozircha to&apos;lovlar tarixi bo&apos;sh.
+            </p>
+          ) : (
+            payments.map((payment, index) => {
               const title =
-                payment.plan === 'business' ? 'Biznes tarifi' : 'Pro tarifi';
+                payment.plan === 'business' ? 'Business Tarif' : 'Pro Tarif';
               const cycle = payment.billing_cycle === 'yearly' ? 'Yillik' : 'Oylik';
 
-              let statusClass = 'bg-[#FACC15] text-[#0F172A]';
               let statusText = 'Kutilmoqda';
+              let statusClass = 'text-[#B45309]';
               if (payment.status === 'paid') {
-                statusClass = 'bg-[#DCFCE7] text-[#15803D]';
                 statusText = 'Tasdiqlangan';
+                statusClass = 'text-[#065F46]';
               } else if (payment.status === 'rejected') {
-                statusClass = 'bg-[#FEE2E2] text-[#B91C1C]';
                 statusText = 'Rad etilgan';
+                statusClass = 'text-[#BA1A1A]';
               } else if (payment.status === 'expired') {
-                statusClass = 'bg-[#F8FAFC] border border-[#E2E8F0] text-[#64748B]';
                 statusText = 'Muddati tugagan';
+                statusClass = 'text-[#727687]';
               }
 
               return (
-                <div
-                  key={payment.id}
-                  className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="text-[15px] font-semibold text-[#0F172A]">
-                      {title} • {cycle}
-                    </p>
-                    <p className="text-[13px] text-[#64748B] tabular-nums mt-0.5">
-                      {formatDateUz(payment.created_at)}
-                    </p>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-[14px] font-semibold text-[#0F172A] tabular-nums">
+                <div key={payment.id} className="flex flex-col gap-3">
+                  {index > 0 && <div className="h-px bg-[#C2C6D8]/40" />}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-col min-w-0">
+                      <span className="text-[14px] font-semibold text-[#191B24] truncate">
+                        {title} ({cycle})
+                      </span>
+                      <span className="text-[12px] text-[#424656] tabular-nums">
+                        {formatDateUz(payment.created_at)} •{' '}
+                        <span className={`font-semibold ${statusClass}`}>{statusText}</span>
+                      </span>
+                    </div>
+                    <span className="font-mono text-[13px] font-bold text-[#191B24] tabular-nums shrink-0">
                       {formatMoneyUz(payment.unique_amount)}
-                    </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusClass}`}
-                    >
-                      {statusText}
                     </span>
                   </div>
                 </div>
               );
-            })}
-          </div>
-        )}
+            })
+          )}
+        </div>
       </section>
+
+      {/* Exit Mini App Action */}
+      <button
+        type="button"
+        onClick={() => {
+          hapticLight();
+          closeTelegramApp();
+        }}
+        className="w-full p-4 rounded-[20px] liquid-glass-card flex items-center justify-between text-[#BA1A1A] hover:bg-white/90 transition-colors"
+      >
+        <span className="text-[14px] font-semibold">Ilovadan chiqish</span>
+        <LogOut className="w-[18px] h-[18px]" />
+      </button>
     </div>
   );
 }

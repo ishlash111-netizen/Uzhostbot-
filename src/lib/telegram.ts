@@ -41,10 +41,18 @@ export function initTelegramApp(): void {
   try {
     tg.ready();
     tg.expand();
-    tg.setHeaderColor?.('#FFFFFF');
-    tg.setBackgroundColor?.('#FFFFFF');
+    tg.setHeaderColor?.('#F4F8FF');
+    tg.setBackgroundColor?.('#F4F8FF');
   } catch {
     // ignore outside Telegram environment
+  }
+}
+
+export function closeTelegramApp(): void {
+  try {
+    getTelegramWebApp()?.close?.();
+  } catch {
+    // ignore
   }
 }
 

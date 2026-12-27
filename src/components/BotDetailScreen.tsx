@@ -218,7 +218,7 @@ export function BotDetailScreen({
   };
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-4">
       {/* Contextual Header */}
       <header className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -226,18 +226,18 @@ export function BotDetailScreen({
             type="button"
             aria-label="Orqaga"
             onClick={onBack}
-            className="w-10 h-10 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] hover:bg-[#F1F5F9] flex items-center justify-center text-[#0F172A] shrink-0 transition-colors"
+            className="w-10 h-10 rounded-full liquid-glass-soft flex items-center justify-center text-[#191B24] shrink-0 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="font-mono text-[16px] font-semibold text-[#0F172A] truncate">
+          <h1 className="font-mono text-[16px] font-bold text-[#191B24] truncate">
             @{bot.bot_username}
           </h1>
           <button
             type="button"
             aria-label="Telegramda ochish"
             onClick={() => openTelegramBotLink(bot.bot_username)}
-            className="w-7 h-7 rounded-lg bg-[#EEF0FF] text-[#2563EB] flex items-center justify-center shrink-0 hover:bg-[#E0E7FF]"
+            className="w-8 h-8 rounded-full bg-[#F2F3FF] text-[#0050CB] flex items-center justify-center shrink-0 hover:bg-[#0050CB] hover:text-white transition-colors"
           >
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
@@ -246,7 +246,7 @@ export function BotDetailScreen({
         <div className="flex items-center gap-2 shrink-0">
           <span
             className={`text-[12px] font-semibold ${
-              bot.is_active ? 'text-[#15803D]' : 'text-[#64748B]'
+              bot.is_active ? 'text-[#065F46]' : 'text-[#424656]'
             }`}
           >
             {bot.is_active ? 'Faol' : "To'xtatilgan"}
@@ -258,8 +258,8 @@ export function BotDetailScreen({
             aria-label="Bot holati"
             disabled={toggling}
             onClick={handleToggleActive}
-            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2563EB] focus-visible:ring-offset-2 ${
-              bot.is_active ? 'bg-[#2563EB]' : 'bg-[#CBD5E1]'
+            className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0050CB] focus-visible:ring-offset-2 ${
+              bot.is_active ? 'bg-[#0050CB]' : 'bg-[#C2C6D8]'
             }`}
           >
             <span
@@ -273,15 +273,15 @@ export function BotDetailScreen({
 
       {/* Metrics */}
       <section className="grid grid-cols-2 gap-3" aria-label="Bot statistikasi">
-        <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl px-4 py-3.5 flex items-center gap-2.5">
-          <Users className="w-5 h-5 text-[#2563EB] shrink-0" />
-          <span className="text-[13px] font-semibold text-[#0F172A] tabular-nums">
+        <div className="liquid-glass-card rounded-[20px] px-4 py-3.5 flex items-center gap-2.5">
+          <Users className="w-5 h-5 text-[#0050CB] shrink-0" />
+          <span className="font-mono text-[13px] font-bold text-[#191B24] tabular-nums">
             {bot.users_count} obunachi
           </span>
         </div>
-        <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl px-4 py-3.5 flex items-center gap-2.5">
-          <MousePointerClick className="w-5 h-5 text-[#2563EB] shrink-0" />
-          <span className="text-[13px] font-semibold text-[#0F172A] tabular-nums">
+        <div className="liquid-glass-card rounded-[20px] px-4 py-3.5 flex items-center gap-2.5">
+          <MousePointerClick className="w-5 h-5 text-[#0050CB] shrink-0" />
+          <span className="font-mono text-[13px] font-bold text-[#191B24] tabular-nums">
             {bot.buttons_count} tugma
           </span>
         </div>
@@ -292,58 +292,58 @@ export function BotDetailScreen({
         <button
           type="button"
           onClick={() => setActiveModal('start')}
-          className="w-full text-left bg-white border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
+          className="w-full text-left liquid-glass-card rounded-[20px] p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#2563EB] inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[14px] bg-[#F2F3FF] text-[#0050CB] inline-flex items-center justify-center shrink-0">
               <FileText className="w-5 h-5" />
             </span>
-            <span className="text-[15px] font-semibold text-[#0F172A]">
+            <span className="text-[15px] font-semibold text-[#191B24]">
               /start matnini tahrirlash
             </span>
           </div>
-          <ChevronRight className="w-5 h-5 text-[#64748B] shrink-0" />
+          <ChevronRight className="w-5 h-5 text-[#424656] shrink-0" />
         </button>
 
         <button
           type="button"
           onClick={() => setActiveModal('buttons')}
-          className="w-full text-left bg-white border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
+          className="w-full text-left liquid-glass-card rounded-[20px] p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#2563EB] inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[14px] bg-[#F2F3FF] text-[#0050CB] inline-flex items-center justify-center shrink-0">
               <LayoutGrid className="w-5 h-5" />
             </span>
-            <span className="text-[15px] font-semibold text-[#0F172A]">
+            <span className="text-[15px] font-semibold text-[#191B24]">
               Tugmalar ({bot.buttons_count}/{user.limits.max_buttons})
             </span>
           </div>
-          <ChevronRight className="w-5 h-5 text-[#64748B] shrink-0" />
+          <ChevronRight className="w-5 h-5 text-[#424656] shrink-0" />
         </button>
 
         <button
           type="button"
           onClick={() => setActiveModal('broadcast')}
-          className="w-full text-left bg-white border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-3 hover:bg-[#F8FAFC] transition-colors"
+          className="w-full text-left liquid-glass-card rounded-[20px] p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span className="w-10 h-10 rounded-xl bg-[#EEF0FF] text-[#2563EB] inline-flex items-center justify-center shrink-0">
+            <span className="w-10 h-10 rounded-[14px] bg-[#F2F3FF] text-[#0050CB] inline-flex items-center justify-center shrink-0">
               <Megaphone className="w-5 h-5" />
             </span>
-            <span className="text-[15px] font-semibold text-[#0F172A]">
+            <span className="text-[15px] font-semibold text-[#191B24]">
               Rassilka yuborish
             </span>
           </div>
-          <ChevronRight className="w-5 h-5 text-[#64748B] shrink-0" />
+          <ChevronRight className="w-5 h-5 text-[#424656] shrink-0" />
         </button>
       </section>
 
       {/* Destructive Action */}
-      <div className="pt-4">
+      <div className="pt-2">
         <button
           type="button"
           onClick={() => setActiveModal('delete')}
-          className="w-full h-12 rounded-2xl bg-[#FEE2E2] hover:bg-[#DC2626] text-[#B91C1C] hover:text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          className="w-full h-12 rounded-[14px] bg-[#FFDAD6] hover:bg-[#BA1A1A] text-[#93000A] hover:text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
         >
           <Trash2 className="w-[18px] h-[18px]" />
           <span>Botni o&apos;chirish</span>
@@ -353,15 +353,16 @@ export function BotDetailScreen({
       {/* Modals */}
       {activeModal && (
         <div
-          className="fixed inset-0 z-[70] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-end justify-center"
+          className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
           onClick={() => setActiveModal(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-t-3xl border-t border-[#E2E8F0] p-5 pb-8 flex flex-col gap-4 max-h-[88vh] overflow-y-auto"
+            className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[88vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
             onClick={(e) => e.stopPropagation()}
           >
+            <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-bold text-[#0F172A]">
+              <h2 className="font-headline text-[18px] font-bold text-[#191B24]">
                 {activeModal === 'start' && '/start matnini tahrirlash'}
                 {activeModal === 'buttons' && 'Tugmalar boshqaruvi'}
                 {activeModal === 'broadcast' && 'Rassilka yuborish'}
@@ -371,7 +372,7 @@ export function BotDetailScreen({
                 type="button"
                 aria-label="Yopish"
                 onClick={() => setActiveModal(null)}
-                className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B]"
+                className="w-9 h-9 rounded-full bg-white/80 border border-white flex items-center justify-center text-[#424656]"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -383,12 +384,12 @@ export function BotDetailScreen({
                   rows={5}
                   value={startText ?? ''}
                   onChange={(e) => setStartText(e.target.value)}
-                  className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                  className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                 />
                 <button
                   type="submit"
                   disabled={savingStart}
-                  className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-2xl bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
                 >
                   {savingStart && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Saqlash</span>
@@ -405,7 +406,7 @@ export function BotDetailScreen({
                     value={newLabel}
                     onChange={(e) => setNewLabel(e.target.value)}
                     maxLength={64}
-                    className="w-full h-10 px-3 rounded-xl bg-white border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                    className="w-full h-10 px-3 rounded-xl bg-white border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
                   />
                   <textarea
                     rows={2}
@@ -413,12 +414,12 @@ export function BotDetailScreen({
                     value={newReply}
                     onChange={(e) => setNewReply(e.target.value)}
                     maxLength={3000}
-                    className="w-full p-3 rounded-xl bg-white border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                    className="w-full p-3 rounded-xl bg-white border border-[#E2E8F0] text-[14px] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                   />
                   <button
                     type="submit"
                     disabled={savingBtn}
-                    className="w-full h-10 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5"
+                    className="w-full h-10 rounded-xl bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-1.5"
                   >
                     {savingBtn ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                     <span>Tugma qo&apos;shish</span>
@@ -427,7 +428,7 @@ export function BotDetailScreen({
 
                 {loadingButtons ? (
                   <div className="py-6 flex justify-center">
-                    <Loader2 className="w-5 h-5 animate-spin text-[#2563EB]" />
+                    <Loader2 className="w-5 h-5 animate-spin text-[#0050CB]" />
                   </div>
                 ) : buttons.length === 0 ? (
                   <p className="text-[13px] text-[#64748B] text-center py-4">
@@ -447,14 +448,14 @@ export function BotDetailScreen({
                               value={editLabel}
                               onChange={(e) => setEditLabel(e.target.value)}
                               maxLength={64}
-                              className="w-full h-9 px-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
+                              className="w-full h-9 px-3 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
                             />
                             <textarea
                               rows={2}
                               value={editReply}
                               onChange={(e) => setEditReply(e.target.value)}
                               maxLength={3000}
-                              className="w-full p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                              className="w-full p-2.5 rounded-lg bg-[#F8FAFC] border border-[#E2E8F0] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                             />
                             <div className="flex items-center justify-end gap-2">
                               <button
@@ -468,7 +469,7 @@ export function BotDetailScreen({
                                 type="button"
                                 disabled={savingBtn}
                                 onClick={() => handleSaveEditButton(b.id)}
-                                className="h-8 px-3 rounded-lg bg-[#2563EB] text-white text-[12px] font-semibold inline-flex items-center gap-1"
+                                className="h-8 px-3 rounded-lg bg-[#0050CB] text-white text-[12px] font-semibold inline-flex items-center gap-1"
                               >
                                 <Check className="w-3.5 h-3.5" />
                                 <span>Saqlash</span>
@@ -494,7 +495,7 @@ export function BotDetailScreen({
                                   setEditLabel(b.label);
                                   setEditReply(b.reply_text);
                                 }}
-                                className="p-2 rounded-lg text-[#2563EB] hover:bg-[#EEF0FF]"
+                                className="p-2 rounded-lg text-[#0050CB] hover:bg-[#EEF0FF]"
                               >
                                 <Pencil className="w-4 h-4" />
                               </button>
@@ -529,7 +530,7 @@ export function BotDetailScreen({
                     onChange={(e) => setBroadcastText(e.target.value)}
                     placeholder="Rassilka matnini yozing..."
                     maxLength={3500}
-                    className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#2563EB] resize-none"
+                    className="w-full p-3.5 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] text-[14px] text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                   />
                   <span className="text-[11px] text-[#64748B] text-right tabular-nums">
                     {broadcastText.length} / 3500
@@ -538,7 +539,7 @@ export function BotDetailScreen({
                 <button
                   type="submit"
                   disabled={sendingBroadcast}
-                  className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
+                  className="w-full h-12 rounded-2xl bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
                 >
                   {sendingBroadcast && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>Yuborish</span>

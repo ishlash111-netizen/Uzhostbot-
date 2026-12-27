@@ -1,5 +1,5 @@
 import Busboy from 'busboy';
-import { authenticateRequest, getAdminTgId, handleCors, sendJson } from '../../lib/auth.js';
+import { authenticateRequest, getAdminTgIds, handleCors, sendJson } from '../../lib/auth.js';
 import { getPlanConfig } from '../../lib/plans.js';
 import { escapeHtml, sendDocumentBuffer, sendMessage } from '../../lib/telegram.js';
 
@@ -88,9 +88,9 @@ export default async function handler(req, res) {
     return sendJson(res, 403, { error: "Avval telefon raqamingiz bilan ro'yxatdan o'ting" });
   }
 
-  const adminId = getAdminTgId();
+  const adminIds = getAdminTgIds();
   const masterToken = String(process.env.MASTER_BOT_TOKEN || '').trim();
-  if (!adminId || !masterToken) {
+  if (adminIds.length === 0 || !masterToken) {
     return sendJson(res, 500, { error: 'ADMIN_TG_ID yoki MASTER_BOT_TOKEN sozlanmagan' });
   }
 
@@ -147,32 +147,42 @@ export default async function handler(req, res) {
     }
   }
 
-  // Faqat ADMIN_TG_ID ga yuboriladi (diskda saqlanmaydi)
-  const tgRes = await sendDocumentBuffer(
-    masterToken,
-    adminId,
-    parsed.fileBuffer,
-    parsed.fileName,
-    parsed.mimeType,
-    caption
+  // Barcha adminlarga yuboriladi (diskda saqlanmaydi)
+  const sendResults = await Promise.all(
+    adminIds.map((aid) =>
+      sendDocumentBuffer(
+        masterToken,
+        aid,
+        parsed.fileBuffer,
+        parsed.fileName,
+        parsed.mimeType,
+        caption
+      )
+    )
   );
+  const okResults = sendResults.filter((r) => r?.ok);
+  const tgRes = okResults[0] || sendResults[0];
 
-  if (!tgRes.ok) {
-    console.error('sendDocument to admin failed:', tgRes);
+  if (okResults.length === 0) {
+    console.error('sendDocument to admins failed:', sendResults);
     const reason =
-      tgRes.error_code === 400 && String(tgRes.description || '').toLowerCase().includes('chat not found')
+      tgRes?.error_code === 400 && String(tgRes?.description || '').toLowerCase().includes('chat not found')
         ? "Admin hali asosiy botga /start bosmagan."
-        : tgRes.description || 'Telegram xatoligi';
+        : tgRes?.description || 'Telegram xatoligi';
     return sendJson(res, 502, {
       error: `Faylni adminga yuborishda xatolik: ${reason}`,
     });
   }
 
   if (sendNoteSeparately && parsed.note) {
-    await sendMessage(
-      masterToken,
-      adminId,
-      `<b>Shart / sharh (TG ID: <code>${owner.tg_user_id}</code>, fayl: <code>${escapeHtml(parsed.fileName)}</code>):</b>\n\n${escapeHtml(parsed.note)}`
+    await Promise.allSettled(
+      adminIds.map((aid) =>
+        sendMessage(
+          masterToken,
+          aid,
+          `<b>Shart / sharh (TG ID: <code>${owner.tg_user_id}</code>, fayl: <code>${escapeHtml(parsed.fileName)}</code>):</b>\n\n${escapeHtml(parsed.note)}`
+        )
+      )
     );
   }
 

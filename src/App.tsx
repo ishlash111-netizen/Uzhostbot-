@@ -9,19 +9,21 @@ import type {
 } from './types';
 import { api, ApiError } from './lib/api';
 import { getInitData, initTelegramApp } from './lib/telegram';
+import { AmbientGlassBackground } from './components/BrandLogo';
+import { AppHeader } from './components/AppHeader';
 import { FloatingNav } from './components/FloatingNav';
 import { ContactGate } from './components/ContactGate';
+import { HomeScreen } from './components/HomeScreen';
 import { BotsScreen } from './components/BotsScreen';
 import { BotDetailScreen } from './components/BotDetailScreen';
 import { PlansScreen } from './components/PlansScreen';
-import { GuideScreen } from './components/GuideScreen';
 import { ProfileScreen } from './components/ProfileScreen';
 import { AdminPage } from './components/AdminPage';
 import { Toast, type ToastMessage } from './components/Toast';
 
 const PREVIEW_USER: UserProfile = {
   tg_user_id: 0,
-  full_name: 'BotHost Uz Foydalanuvchi',
+  full_name: 'UzHosting Foydalanuvchi',
   username: null,
   phone: null,
   is_registered: true,
@@ -45,8 +47,10 @@ export default function App() {
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
-  const [activeTab, setActiveTab] = useState<AppTab>('bots');
+  const [activeTab, setActiveTab] = useState<AppTab>('home');
   const [selectedBot, setSelectedBot] = useState<BotItem | null>(null);
+  const [addSheetOpen, setAddSheetOpen] = useState(false);
+  const [addSheetMode, setAddSheetMode] = useState<'constructor' | 'file'>('constructor');
 
   const [loading, setLoading] = useState(true);
   const [isPreview, setIsPreview] = useState(false);
@@ -131,13 +135,13 @@ export default function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen w-full bg-white flex items-center justify-center">
-        <Loader2 className="w-7 h-7 animate-spin text-[#2563EB]" />
+      <div className="min-h-screen w-full relative overflow-hidden bg-[#F4F8FF] flex items-center justify-center">
+        <AmbientGlassBackground />
+        <Loader2 className="relative z-10 w-8 h-8 animate-spin text-[#0050CB]" />
       </div>
     );
   }
 
-  // Ro'yxatdan o'tmagan foydalanuvchi uchun toza oq ekranda kontakt tugmasi
   if (!isPreview && !user.is_registered) {
     return (
       <>
@@ -162,12 +166,35 @@ export default function App() {
     loadAppData();
   };
 
+  const openDeploySheet = (mode: 'constructor' | 'file') => {
+    setSelectedBot(null);
+    setActiveTab('services');
+    setAddSheetMode(mode);
+    setAddSheetOpen(true);
+  };
+
   return (
-    <div className="min-h-screen w-full bg-white text-[#0F172A]">
+    <div className="min-h-screen w-full relative overflow-x-hidden bg-[#F4F8FF] text-[#191B24]">
+      <AmbientGlassBackground />
       <Toast toast={toast} onClose={() => setToast(null)} />
 
-      <main className="w-full max-w-md mx-auto px-5 pt-4 pb-safe-nav flex flex-col gap-5">
-        {selectedBot && activeTab === 'bots' ? (
+      <AppHeader
+        user={user}
+        payments={payments}
+        botRequests={botRequests}
+        onLogoClick={() => {
+          setSelectedBot(null);
+          setActiveTab('home');
+        }}
+        onOpenAdmin={() => navigate('/admin')}
+        onOpenPlans={() => {
+          setSelectedBot(null);
+          setActiveTab('plans');
+        }}
+      />
+
+      <main className="relative z-10 w-full max-w-md mx-auto px-5 pt-2 pb-safe-nav flex flex-col gap-5">
+        {selectedBot && activeTab === 'services' ? (
           <BotDetailScreen
             bot={selectedBot}
             user={user}
@@ -177,13 +204,32 @@ export default function App() {
             onBotDeleted={handleBotDeleted}
             onToast={showToast}
           />
-        ) : activeTab === 'bots' ? (
+        ) : activeTab === 'home' ? (
+          <HomeScreen
+            user={user}
+            bots={bots}
+            onDeployClick={() => openDeploySheet('constructor')}
+            onOpenPlans={() => setActiveTab('plans')}
+            onOpenServices={() => setActiveTab('services')}
+            onOpenBot={(bot) => {
+              setActiveTab('services');
+              setSelectedBot(bot);
+            }}
+          />
+        ) : activeTab === 'services' ? (
           <BotsScreen
             user={user}
             bots={bots}
             botRequests={botRequests}
             loading={false}
             isPreview={isPreview}
+            sheetOpen={addSheetOpen}
+            sheetMode={addSheetMode}
+            onOpenSheet={(mode) => {
+              setAddSheetMode(mode);
+              setAddSheetOpen(true);
+            }}
+            onCloseSheet={() => setAddSheetOpen(false)}
             onOpenBot={(bot) => setSelectedBot(bot)}
             onOpenPlans={() => setActiveTab('plans')}
             onRefresh={async () => {
@@ -202,13 +248,16 @@ export default function App() {
             }}
             onToast={showToast}
           />
-        ) : activeTab === 'guide' ? (
-          <GuideScreen />
         ) : (
           <ProfileScreen
             user={user}
             payments={payments}
             onOpenAdmin={() => navigate('/admin')}
+            onOpenPlans={() => setActiveTab('plans')}
+            onRefresh={async () => {
+              await loadAppData();
+            }}
+            onToast={showToast}
           />
         )}
       </main>

@@ -1,6 +1,6 @@
 import { getSupabase } from '../lib/supabase.js';
 import { safeEqual } from '../lib/crypto.js';
-import { getAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
+import { getAdminTgIds, parseJsonBody, sendJson } from '../lib/auth.js';
 import { calculateExtendedExpiry, formatMoney, getPlanConfig } from '../lib/plans.js';
 import { escapeHtml, sendBotSticker, sendMasterMessage } from '../lib/telegram.js';
 
@@ -129,17 +129,15 @@ export default async function handler(req, res) {
     ].join('\n')
   );
 
-  const adminId = getAdminTgId();
-  if (adminId) {
-    await sendMasterMessage(
-      adminId,
-      [
-        "⚡ <b>Avto-tasdiq (SMS)</b>",
-        `👤 Foydalanuvchi: <b>${escapeHtml(owner?.full_name || payment.owner_tg_id)}</b>`,
-        `💎 Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
-        `💰 Summa: <b>${escapeHtml(formatMoney(payment.unique_amount))}</b>`,
-      ].join('\n')
-    );
+  const adminIds = getAdminTgIds();
+  if (adminIds.length > 0) {
+    const adminText = [
+      "⚡ <b>Avto-tasdiq (SMS)</b>",
+      `👤 Foydalanuvchi: <b>${escapeHtml(owner?.full_name || payment.owner_tg_id)}</b>`,
+      `💎 Tarif: <b>${escapeHtml(planCfg.name)}</b>`,
+      `💰 Summa: <b>${escapeHtml(formatMoney(payment.unique_amount))}</b>`,
+    ].join('\n');
+    await Promise.allSettled(adminIds.map((aid) => sendMasterMessage(aid, adminText)));
   }
 
   return sendJson(res, 200, { ok: true, matched: true, payment_id: payment.id });

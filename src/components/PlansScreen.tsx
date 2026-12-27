@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Bot,
   Check,
   CheckCircle2,
   Copy,
@@ -8,7 +7,6 @@ import {
   Loader2,
   RefreshCw,
   Send,
-  Star,
   X,
 } from 'lucide-react';
 import type { BillingCycle, PaymentItem, UserProfile } from '../types';
@@ -79,7 +77,7 @@ export function PlansScreen({
           onToast('success', "Hozircha to'lov kutilmoqda...");
         }
       } catch {
-        if (!silent) onToast('error', 'Holatni tekshirib bo‘lmadi.');
+        if (!silent) onToast('error', "Holatni tekshirib bo'lmadi.");
       } finally {
         if (!silent) setCheckingStatus(false);
       }
@@ -87,7 +85,6 @@ export function PlansScreen({
     [activePayment, isPreview, onPaymentCreated, onToast]
   );
 
-  // Avtomatik holatni tekshirish (har 4 soniyada)
   useEffect(() => {
     if (!activePayment || activePayment.payment.status !== 'pending' || isPreview) return;
     const id = window.setInterval(() => {
@@ -141,7 +138,7 @@ export function PlansScreen({
       await api.uploadPaymentReceipt(activePayment.payment.id, file);
       setReceiptSent(true);
       hapticSuccess();
-      onToast('success', 'Chek adminga yuborildi! Tez orada tasdiqlanadi.');
+      onToast('success', 'Chek administratorlarga yuborildi! Tez orada tasdiqlanadi.');
     } catch (err) {
       hapticError();
       onToast('error', err instanceof ApiError ? err.message : 'Chekni yuborishda xatolik.');
@@ -160,7 +157,7 @@ export function PlansScreen({
       await onPaymentCreated();
       onToast('success', "To'lov arizasi bekor qilindi.");
     } catch (err) {
-      onToast('error', err instanceof ApiError ? err.message : 'Bekor qilib bo‘lmadi.');
+      onToast('error', err instanceof ApiError ? err.message : "Bekor qilib bo'lmadi.");
     } finally {
       setCancelling(false);
     }
@@ -172,7 +169,7 @@ export function PlansScreen({
       hapticSuccess();
       onToast('success', `${label} nusxalandi.`);
     } catch {
-      onToast('error', 'Nusxalab bo‘lmadi.');
+      onToast('error', "Nusxalab bo'lmadi.");
     }
   };
 
@@ -180,26 +177,21 @@ export function PlansScreen({
   const seconds = String(remainingSec % 60).padStart(2, '0');
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#2563EB] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_-2px_rgba(37,99,235,0.4)]">
-            <Bot className="w-5 h-5" strokeWidth={2.2} />
-          </div>
-          <div>
-            <h1 className="text-[20px] font-bold tracking-tight text-[#0F172A] leading-tight">
-              Tariflar
-            </h1>
-            <p className="text-[11px] text-[#64748B]">Avtomatik va tezkor to&apos;lov</p>
-          </div>
-        </div>
-      </header>
+    <div className="flex flex-col gap-4">
+      <section className="flex flex-col items-center text-center gap-1">
+        <h1 className="font-headline text-[24px] font-bold leading-[30px] tracking-[-0.25px] text-[#191B24]">
+          Tariflar
+        </h1>
+        <p className="text-[14px] text-[#424656] text-pretty">
+          Loyihangiz yuklamasiga mos quvvatni tanlang.
+        </p>
+      </section>
 
-      {/* Oylik | Yillik Segmented Toggle */}
+      {/* Billing Period Switch */}
       <div
         role="group"
         aria-label="To'lov davri"
-        className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0]"
+        className="p-1 rounded-full bg-white/75 backdrop-blur-xl border border-white/90 grid grid-cols-2 gap-1 shadow-[0_8px_24px_-10px_rgba(0,80,203,0.1)]"
       >
         <button
           type="button"
@@ -207,10 +199,10 @@ export function PlansScreen({
             hapticLight();
             setCycle('monthly');
           }}
-          className={`h-10 rounded-xl text-[14px] font-semibold transition-colors ${
+          className={`py-2 px-3 rounded-full text-[13px] font-semibold transition-all ${
             cycle === 'monthly'
-              ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-sm'
-              : 'text-[#64748B] hover:text-[#0F172A]'
+              ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
+              : 'text-[#424656] hover:text-[#191B24]'
           }`}
         >
           Oylik
@@ -221,161 +213,176 @@ export function PlansScreen({
             hapticLight();
             setCycle('yearly');
           }}
-          className={`h-10 rounded-xl text-[14px] font-semibold inline-flex items-center justify-center gap-1.5 transition-colors ${
+          className={`py-2 px-3 rounded-full text-[13px] font-semibold transition-all ${
             cycle === 'yearly'
-              ? 'bg-white text-[#0F172A] border border-[#E2E8F0] shadow-sm'
-              : 'text-[#64748B] hover:text-[#0F172A]'
+              ? 'bg-[#0050CB] text-white liquid-glass-active-pill'
+              : 'text-[#424656] hover:text-[#191B24]'
           }`}
         >
-          <span>Yillik</span>
-          <span className="px-1.5 py-0.5 rounded-full bg-[#FACC15] text-[#0F172A] text-[10px] font-bold leading-none">
-            -17%
-          </span>
+          Yillik (-17%)
         </button>
       </div>
 
-      {/* Pro Card (Highlighted) */}
-      <article className="bg-white border-2 border-[#2563EB] rounded-2xl p-5 flex flex-col gap-4 shadow-[0_8px_24px_-8px_rgba(37,99,235,0.18)]">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-[18px] font-bold text-[#0F172A]">Pro</h2>
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FACC15] text-[#0F172A] text-[11px] font-bold">
-                <Star className="w-3 h-3 fill-current" />
-                Mashhur
-              </span>
+      <div className="flex flex-col gap-4">
+        {/* Start / Free Plan */}
+        <article className="w-full p-5 rounded-[20px] liquid-glass-card flex flex-col gap-4">
+          <header className="flex items-start justify-between gap-2">
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+                  Start
+                </h2>
+                {user.effective_plan === 'free' && !user.is_expired && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-semibold">
+                    Faol
+                  </span>
+                )}
+              </div>
+              <p className="text-[12px] text-[#424656]">Sinov va kichik botlar uchun</p>
             </div>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-[26px] font-bold text-[#0F172A] tabular-nums tracking-tight">
+            <div className="text-right">
+              <span className="font-mono text-[20px] font-bold text-[#191B24] tabular-nums">
+                0
+              </span>
+              <span className="block text-[12px] text-[#424656]">so&apos;m • 7 kun</span>
+            </div>
+          </header>
+
+          <ul className="flex flex-col gap-2 text-[14px] text-[#424656]">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>1 ta faol Telegram bot • 5 ta tugma</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>Haftasiga 1 marta rassilka (@{masterBotUsername})</span>
+            </li>
+          </ul>
+
+          <div className="w-full h-11 rounded-[14px] bg-white/75 border border-[#C2C6D8]/60 text-[#0050CB] text-[14px] font-semibold inline-flex items-center justify-center">
+            {user.effective_plan === 'free' && !user.is_expired
+              ? `Hozirgi tarif (${user.days_left} kun qoldi)`
+              : 'Bepul sinov tarifi'}
+          </div>
+        </article>
+
+        {/* Pro Plan (Featured) */}
+        <article className="w-full p-5 rounded-[20px] liquid-glass-card-featured flex flex-col gap-4">
+          <header className="flex items-start justify-between gap-2">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+                  Pro
+                </h2>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#F59E0B] text-[#191B24] text-[12px] font-semibold">
+                  Ommabop
+                </span>
+                {user.effective_plan === 'pro' && !user.is_expired && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-semibold">
+                    Faol
+                  </span>
+                )}
+              </div>
+              <p className="text-[12px] text-[#424656]">Faol do&apos;kon va xizmat botlari uchun</p>
+            </div>
+            <div className="text-right">
+              <span className="font-mono text-[20px] font-bold text-[#0050CB] tabular-nums">
                 {cycle === 'monthly' ? '20 000' : '199 000'}
               </span>
-              <span className="text-[13px] text-[#64748B]">
-                so&apos;m / {cycle === 'monthly' ? '30 kun' : '365 kun'}
+              <span className="block text-[12px] text-[#424656]">
+                so&apos;m / {cycle === 'monthly' ? 'oy' : 'yil'}
               </span>
             </div>
-            {cycle === 'yearly' && (
-              <span className="inline-block mt-1.5 px-2 py-0.5 rounded-full bg-[#FEF9C3] text-[#854D0E] text-[11px] font-semibold">
-                -17% • 2 oy bepul
-              </span>
-            )}
-          </div>
-          {user.effective_plan === 'pro' && !user.is_expired && (
-            <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold shrink-0">
-              Faol
-            </span>
-          )}
-        </div>
+          </header>
 
-        <ul className="flex flex-col gap-2 text-[14px] text-[#0F172A]">
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>5 tagacha ulangan bot</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>Har bir botda 30 ta tugma</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>Reklama yozuvlarisiz</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>Cheklanmagan rassilka</span>
-          </li>
-        </ul>
+          <ul className="flex flex-col gap-2 text-[14px] text-[#191B24]">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>5 tagacha faol Telegram bot</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>Har bir botda 30 ta tugma</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>Reklamasiz va cheklanmagan rassilka</span>
+            </li>
+          </ul>
 
-        <button
-          type="button"
-          disabled={loadingPlan !== null}
-          onClick={() => handleSelectPlan('pro')}
-          className="w-full h-12 rounded-2xl bg-[#2563EB] hover:bg-[#1D4ED8] active:bg-[#1D4ED8] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-        >
-          {loadingPlan === 'pro' && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>Pro tarifini tanlash</span>
-        </button>
-      </article>
+          <button
+            type="button"
+            disabled={loadingPlan !== null}
+            onClick={() => handleSelectPlan('pro')}
+            className="w-full h-12 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2 shadow-[0_8px_20px_-6px_rgba(0,80,203,0.45)] transition-colors"
+          >
+            {loadingPlan === 'pro' && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>Pro ni tanlash</span>
+          </button>
+        </article>
 
-      {/* Biznes Card */}
-      <article className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-5 flex flex-col gap-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-[18px] font-bold text-[#0F172A]">Biznes</h2>
-              {cycle === 'yearly' && (
-                <span className="px-2 py-0.5 rounded-full bg-[#FACC15] text-[#0F172A] text-[11px] font-bold">
-                  2 oy bepul
-                </span>
-              )}
+        {/* Business Plan */}
+        <article className="w-full p-5 rounded-[20px] liquid-glass-card flex flex-col gap-4">
+          <header className="flex items-start justify-between gap-2">
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-2">
+                <h2 className="font-headline text-[18px] font-semibold text-[#191B24]">
+                  Business
+                </h2>
+                {user.effective_plan === 'business' && !user.is_expired && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#D1FAE5] text-[#065F46] text-[11px] font-semibold">
+                    Faol
+                  </span>
+                )}
+              </div>
+              <p className="text-[12px] text-[#424656]">Katta yuklamali loyihalar uchun</p>
             </div>
-            <div className="flex items-baseline gap-1.5 mt-1.5">
-              <span className="text-[26px] font-bold text-[#0F172A] tabular-nums tracking-tight">
+            <div className="text-right">
+              <span className="font-mono text-[20px] font-bold text-[#191B24] tabular-nums">
                 {cycle === 'monthly' ? '59 000' : '590 000'}
               </span>
-              <span className="text-[13px] text-[#64748B]">
-                so&apos;m / {cycle === 'monthly' ? '30 kun' : '365 kun'}
+              <span className="block text-[12px] text-[#424656]">
+                so&apos;m / {cycle === 'monthly' ? 'oy' : 'yil'}
               </span>
             </div>
-          </div>
-          {user.effective_plan === 'business' && !user.is_expired && (
-            <span className="px-2.5 py-0.5 rounded-full bg-[#DCFCE7] text-[#15803D] text-[11px] font-semibold shrink-0">
-              Faol
-            </span>
-          )}
-        </div>
+          </header>
 
-        <ul className="flex flex-col gap-2 text-[14px] text-[#0F172A]">
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>15 tagacha ulangan bot</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>Har bir botda 100 ta tugma</span>
-          </li>
-          <li className="flex items-center gap-2">
-            <Check className="w-4 h-4 text-[#2563EB] shrink-0" />
-            <span>Reklamasiz va ustuvor yordam</span>
-          </li>
-        </ul>
+          <ul className="flex flex-col gap-2 text-[14px] text-[#424656]">
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>15 tagacha faol Telegram bot</span>
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
+              <span>100 ta tugma, reklamasiz va ustuvor yordam</span>
+            </li>
+          </ul>
 
-        <button
-          type="button"
-          disabled={loadingPlan !== null}
-          onClick={() => handleSelectPlan('business')}
-          className="w-full h-11 rounded-2xl bg-white border border-[#E2E8F0] hover:bg-[#F1F5F9] disabled:opacity-60 text-[#0F172A] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-        >
-          {loadingPlan === 'business' && <Loader2 className="w-4 h-4 animate-spin" />}
-          <span>Biznes tarifini tanlash</span>
-        </button>
-      </article>
-
-      {/* Free Trial Summary Card */}
-      <article className="bg-white border border-[#E2E8F0] rounded-2xl p-4 flex flex-col gap-2.5">
-        <div className="flex items-center justify-between">
-          <h2 className="text-[15px] font-bold text-[#0F172A]">Free (Sinov tarifi)</h2>
-          <span className="font-semibold text-[14px] text-[#0F172A] tabular-nums">
-            0 so&apos;m • 7 kun
-          </span>
-        </div>
-        <p className="text-[13px] text-[#64748B] leading-relaxed">
-          1 ta bot • 5 ta tugma • haftasiga 1 marta rassilka • xabar tagida @{masterBotUsername} belgisi.
-        </p>
-      </article>
+          <button
+            type="button"
+            disabled={loadingPlan !== null}
+            onClick={() => handleSelectPlan('business')}
+            className="w-full h-12 rounded-[14px] bg-white/80 hover:bg-white border border-[#C2C6D8]/70 disabled:opacity-60 text-[#0050CB] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            {loadingPlan === 'business' && <Loader2 className="w-4 h-4 animate-spin" />}
+            <span>Business ni tanlash</span>
+          </button>
+        </article>
+      </div>
 
       {/* Payment Instruction Sheet */}
       {activePayment && (
         <div
-          className="fixed inset-0 z-[70] bg-[#0F172A]/45 backdrop-blur-[2px] flex items-end justify-center"
+          className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
           onClick={() => setActivePayment(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-t-3xl border-t border-[#E2E8F0] px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[92vh] overflow-y-auto"
+            className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[92vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="w-10 h-1 rounded-full bg-[#CBD5E1] mx-auto" />
+            <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
             <div className="flex items-center justify-between">
-              <h2 className="text-[18px] font-bold text-[#0F172A]">
+              <h2 className="font-headline text-[18px] font-bold text-[#191B24]">
                 {activePayment.payment.status === 'paid'
                   ? "To'lov tasdiqlandi!"
                   : "To'lovni yakunlash"}
@@ -384,39 +391,39 @@ export function PlansScreen({
                 type="button"
                 aria-label="Yopish"
                 onClick={() => setActivePayment(null)}
-                className="w-9 h-9 rounded-full bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center text-[#64748B]"
+                className="w-9 h-9 rounded-full bg-white/80 border border-white flex items-center justify-center text-[#424656]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {activePayment.payment.status === 'paid' ? (
-              <div className="bg-[#DCFCE7] border border-[#86EFAC] rounded-2xl p-6 flex flex-col items-center text-center gap-3">
-                <CheckCircle2 className="w-12 h-12 text-[#16A34A]" />
+              <div className="bg-[#D1FAE5] border border-[#059669]/25 rounded-[20px] p-6 flex flex-col items-center text-center gap-3">
+                <CheckCircle2 className="w-12 h-12 text-[#059669]" />
                 <div>
-                  <p className="text-[16px] font-bold text-[#15803D]">
+                  <p className="text-[16px] font-bold text-[#065F46]">
                     Tarif muvaffaqiyatli faollashtirildi!
                   </p>
-                  <p className="text-[13px] text-[#166534] mt-1">
+                  <p className="text-[13px] text-[#065F46]/80 mt-1">
                     {formatMoneyUz(activePayment.payment.unique_amount)} to&apos;lovi qabul qilindi.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActivePayment(null)}
-                  className="w-full h-11 rounded-2xl bg-[#16A34A] text-white text-[14px] font-semibold mt-1"
+                  className="w-full h-11 rounded-[14px] bg-[#059669] text-white text-[14px] font-semibold mt-1"
                 >
                   Ajoyib, davom etish
                 </button>
               </div>
             ) : (
               <>
-                <div className="bg-[#FEFCE8] border border-[#FACC15]/70 rounded-2xl p-4 flex items-center justify-between">
+                <div className="liquid-glass-card-warning rounded-[20px] p-4 flex items-center justify-between">
                   <div>
-                    <p className="text-[12px] text-[#854D0E] font-medium">
+                    <p className="text-[12px] text-[#78350F] font-semibold">
                       O&apos;tkaziladigan aniq summa
                     </p>
-                    <p className="text-[22px] font-bold text-[#0F172A] font-mono tabular-nums mt-0.5">
+                    <p className="text-[22px] font-bold text-[#191B24] font-mono tabular-nums mt-0.5">
                       {formatMoneyUz(activePayment.payment.unique_amount)}
                     </p>
                   </div>
@@ -425,17 +432,17 @@ export function PlansScreen({
                     onClick={() =>
                       handleCopy(String(activePayment.payment.unique_amount), 'Summa')
                     }
-                    className="h-9 px-3 rounded-xl bg-white border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1.5"
+                    className="h-9 px-3 rounded-[12px] bg-white/90 border border-white text-[#191B24] text-[12px] font-semibold inline-flex items-center gap-1.5"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     <span>Nusxa</span>
                   </button>
                 </div>
 
-                <div className="bg-[#F8FAFC] border border-[#E2E8F0] rounded-2xl p-4 flex items-center justify-between gap-2">
+                <div className="liquid-glass-card rounded-[20px] p-4 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-[12px] text-[#64748B]">Karta raqami</p>
-                    <p className="font-mono text-[15px] font-semibold text-[#0F172A] tabular-nums mt-0.5 truncate">
+                    <p className="text-[12px] text-[#424656]">Karta raqami</p>
+                    <p className="font-mono text-[15px] font-bold text-[#191B24] tabular-nums mt-0.5 truncate">
                       {activePayment.card || 'Admin kartasi sozlanmagan'}
                     </p>
                   </div>
@@ -443,7 +450,7 @@ export function PlansScreen({
                     <button
                       type="button"
                       onClick={() => handleCopy(activePayment.card.replace(/\s+/g, ''), 'Karta')}
-                      className="h-9 px-3 rounded-xl bg-white border border-[#E2E8F0] text-[#0F172A] text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+                      className="h-9 px-3 rounded-[12px] bg-white/90 border border-white text-[#191B24] text-[12px] font-semibold inline-flex items-center gap-1.5 shrink-0"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       <span>Nusxa</span>
@@ -452,17 +459,17 @@ export function PlansScreen({
                 </div>
 
                 <div className="flex items-center justify-between text-[13px] px-1">
-                  <span className="text-[#64748B]">Ariza amal qilish vaqti</span>
+                  <span className="text-[#424656]">Ariza amal qilish vaqti</span>
                   <span
-                    className={`font-mono font-semibold tabular-nums ${
-                      remainingSec < 120 ? 'text-[#DC2626]' : 'text-[#0F172A]'
+                    className={`font-mono font-bold tabular-nums ${
+                      remainingSec < 120 ? 'text-[#BA1A1A]' : 'text-[#191B24]'
                     }`}
                   >
                     {remainingSec > 0 ? `${minutes}:${seconds}` : 'Muddati tugadi'}
                   </span>
                 </div>
 
-                <p className="text-[13px] text-[#64748B] leading-relaxed">
+                <p className="text-[13px] text-[#424656] leading-relaxed">
                   {activePayment.instructions}
                 </p>
 
@@ -479,10 +486,10 @@ export function PlansScreen({
                     type="button"
                     disabled={uploadingReceipt || receiptSent}
                     onClick={() => receiptInputRef.current?.click()}
-                    className={`w-full h-12 rounded-2xl text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
+                    className={`w-full h-12 rounded-[14px] text-[14px] font-semibold inline-flex items-center justify-center gap-2 transition-colors ${
                       receiptSent
-                        ? 'bg-[#DCFCE7] text-[#15803D] border border-[#86EFAC]'
-                        : 'bg-[#2563EB] hover:bg-[#1D4ED8] text-white'
+                        ? 'bg-[#D1FAE5] text-[#065F46] border border-[#059669]/25'
+                        : 'bg-[#0050CB] hover:bg-[#0066FF] text-white'
                     }`}
                   >
                     {uploadingReceipt ? (
@@ -493,7 +500,7 @@ export function PlansScreen({
                     ) : receiptSent ? (
                       <>
                         <Check className="w-4 h-4" />
-                        <span>Chek adminga yuborildi (tekshirilmoqda)</span>
+                        <span>Chek yuborildi (tekshirilmoqda)</span>
                       </>
                     ) : (
                       <>
@@ -508,7 +515,7 @@ export function PlansScreen({
                       type="button"
                       disabled={checkingStatus}
                       onClick={() => checkStatusOnce(false)}
-                      className="h-11 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F172A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+                      className="h-11 rounded-[14px] bg-white/80 border border-white text-[#191B24] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${checkingStatus ? 'animate-spin' : ''}`} />
                       <span>Tekshirish</span>
@@ -517,9 +524,9 @@ export function PlansScreen({
                     <button
                       type="button"
                       onClick={() => openTelegramBotLink(masterBotUsername)}
-                      className="h-11 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] hover:bg-[#F1F5F9] text-[#0F172A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+                      className="h-11 rounded-[14px] bg-white/80 border border-white text-[#191B24] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
                     >
-                      <Send className="w-3.5 h-3.5 text-[#2563EB]" />
+                      <Send className="w-3.5 h-3.5 text-[#0050CB]" />
                       <span>Botga yuborish</span>
                     </button>
                   </div>
@@ -528,7 +535,7 @@ export function PlansScreen({
                     type="button"
                     disabled={cancelling}
                     onClick={handleCancelPayment}
-                    className="w-full h-10 rounded-xl text-[#64748B] hover:text-[#DC2626] text-[13px] font-medium transition-colors"
+                    className="w-full h-10 rounded-[12px] text-[#424656] hover:text-[#BA1A1A] text-[13px] font-medium transition-colors"
                   >
                     {cancelling ? 'Bekor qilinmoqda...' : 'Arizani bekor qilish'}
                   </button>
