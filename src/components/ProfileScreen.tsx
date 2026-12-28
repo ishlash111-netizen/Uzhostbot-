@@ -418,7 +418,11 @@ export function ProfileScreen({
         type="button"
         onClick={() => {
           hapticLight();
-          openTelegramBotLink(masterBotUsername, 'support');
+          const opened = openTelegramBotLink(masterBotUsername, 'support');
+          if (!opened) {
+            hapticError();
+            onToast('error', "Bot username topilmadi. Keyinroq qayta urinib ko'ring.");
+          }
         }}
         className="w-full p-4 rounded-[20px] liquid-glass-card flex items-center justify-between gap-3 hover:bg-white/90 mac-press"
       >
@@ -431,7 +435,9 @@ export function ProfileScreen({
               Admin bilan bog&apos;lanish
             </p>
             <p className="text-[12px] text-[#424656] truncate">
-              Bot orqali to&apos;g&apos;ridan-to&apos;g&apos;ri xabar yuboring
+              {masterBotUsername
+                ? `@${masterBotUsername.replace(/^@+/, '')} orqali xabar yuboring`
+                : "Bot orqali to'g'ridan-to'g'ri xabar yuboring"}
             </p>
           </div>
         </div>

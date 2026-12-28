@@ -22,7 +22,9 @@ export function ContactGate({
       const result = await requestTelegramContact();
       if (!result.supported) {
         onError(
-          `Kontakt ulashish faqat Telegram Mini App ichida ishlaydi. @${masterBotUsername} botiga o'tib /start bosing.`
+          masterBotUsername
+            ? `Kontakt ulashish faqat Telegram Mini App ichida ishlaydi. @${masterBotUsername} botiga o'tib /start bosing.`
+            : "Kontakt ulashish faqat Telegram Mini App ichida ishlaydi."
         );
         setWaiting(false);
         return;
@@ -85,13 +87,15 @@ export function ContactGate({
             )}
           </button>
 
-          <button
-            type="button"
-            onClick={() => openTelegramBotLink(masterBotUsername)}
-            className="w-full h-11 rounded-[14px] bg-white/80 border border-[#C2C6D8]/70 hover:bg-white text-[#191B24] text-[14px] font-medium transition-colors"
-          >
-            @{masterBotUsername} botida ochish
-          </button>
+          {masterBotUsername && (
+            <button
+              type="button"
+              onClick={() => openTelegramBotLink(masterBotUsername)}
+              className="w-full h-11 rounded-[14px] bg-white/80 border border-[#C2C6D8]/70 hover:bg-white text-[#191B24] text-[14px] font-medium transition-colors"
+            >
+              @{masterBotUsername} botida ochish
+            </button>
+          )}
         </div>
 
         <div className="inline-flex items-center gap-1.5 text-[12px] text-[#424656]">

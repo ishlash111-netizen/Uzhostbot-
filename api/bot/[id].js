@@ -2,7 +2,7 @@ import { getSupabase } from '../../lib/supabase.js';
 import { decryptToken, safeEqual } from '../../lib/crypto.js';
 import { parseJsonBody, sendJson } from '../../lib/auth.js';
 import { getEffectivePlan, isPlanActive } from '../../lib/plans.js';
-import { escapeHtml, sendMasterMessage, sendMessage } from '../../lib/telegram.js';
+import { escapeHtml, getMasterBotUsername, sendMasterMessage, sendMessage } from '../../lib/telegram.js';
 
 function buildReplyKeyboard(buttons) {
   if (!buttons || buttons.length === 0) return undefined;
@@ -102,10 +102,8 @@ export default async function handler(req, res) {
       .order('sort_order', { ascending: true });
 
     const effective = getEffectivePlan(owner);
-    const masterUsername = String(process.env.MASTER_BOT_USERNAME || 'BotHostUzBot')
-      .trim()
-      .replace(/^@/, '');
-    const brandingSuffix = effective.config.showBranding
+    const masterUsername = effective.config.showBranding ? await getMasterBotUsername() : '';
+    const brandingSuffix = effective.config.showBranding && masterUsername
       ? `\n\n<i>Yaratilgan: @${escapeHtml(masterUsername)}</i>`
       : '';
 

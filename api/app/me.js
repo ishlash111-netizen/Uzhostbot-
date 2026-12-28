@@ -1,5 +1,6 @@
 import { authenticateRequest, handleCors, sendJson } from '../../lib/auth.js';
 import { getAppSettings, getEffectivePlan, mergePlansWithSettings } from '../../lib/plans.js';
+import { getMasterBotUsername } from '../../lib/telegram.js';
 
 export default async function handler(req, res) {
   if (handleCors(req, res)) return;
@@ -25,7 +26,7 @@ export default async function handler(req, res) {
     .order('created_at', { ascending: false })
     .limit(20);
 
-  const [{ data: requests }, settings] = await Promise.all([
+  const [{ data: requests }, settings, masterBotUsername] = await Promise.all([
     supabase
       .from('bot_requests')
       .select('id, file_name, file_size, note, status, created_at')
@@ -33,6 +34,7 @@ export default async function handler(req, res) {
       .order('created_at', { ascending: false })
       .limit(20),
     getAppSettings(supabase),
+    getMasterBotUsername(),
   ]);
   const dynamicPlans = mergePlansWithSettings(settings);
 
@@ -58,7 +60,7 @@ export default async function handler(req, res) {
       bots_count: botsCount || 0,
       is_admin: isAdmin,
     },
-    master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
+    master_bot_username: masterBotUsername,
     payment_card: settings.payment_card,
     card_holder: settings.card_holder,
     plans: dynamicPlans,

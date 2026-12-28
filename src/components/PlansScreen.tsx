@@ -290,7 +290,10 @@ export function PlansScreen({
             </li>
             <li className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[#0050CB] shrink-0" />
-              <span>Haftasiga 1 marta rassilka (@{masterBotUsername})</span>
+              <span>
+                Haftasiga 1 marta rassilka
+                {masterBotUsername ? ` (@${masterBotUsername})` : ''}
+              </span>
             </li>
           </ul>
 

@@ -1,7 +1,7 @@
 import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
 import { decryptToken, encryptToken, generateWebhookSecret } from '../../lib/crypto.js';
 import { getEffectivePlan } from '../../lib/plans.js';
-import { deleteWebhook, getMe, setWebhook } from '../../lib/telegram.js';
+import { deleteWebhook, getMasterBotUsername, getMe, setWebhook } from '../../lib/telegram.js';
 
 function getAppUrl() {
   const raw = String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim();
@@ -97,10 +97,7 @@ export default async function handler(req, res) {
     const botUsername = meRes.result.username;
     const botName = meRes.result.first_name || botUsername;
 
-    const masterUsername = String(process.env.MASTER_BOT_USERNAME || '')
-      .trim()
-      .replace(/^@/, '')
-      .toLowerCase();
+    const masterUsername = (await getMasterBotUsername()).toLowerCase();
     if (masterUsername && botUsername.toLowerCase() === masterUsername) {
       return sendJson(res, 400, {
         error: "Asosiy platforma botini konstruktorga ulab bo'lmaydi. Boshqa bot tokenini kiriting.",

@@ -56,7 +56,7 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [isPreview, setIsPreview] = useState(false);
   const [user, setUser] = useState<UserProfile>(PREVIEW_USER);
-  const [masterBotUsername, setMasterBotUsername] = useState('BotHostUzBot');
+  const [masterBotUsername, setMasterBotUsername] = useState('');
   const [paymentCard, setPaymentCard] = useState('');
   const [cardHolder, setCardHolder] = useState('');
   const [planPrices, setPlanPrices] = useState({
@@ -102,7 +102,7 @@ export default function App() {
     try {
       const [meRes, botsRes] = await Promise.all([api.getMe(), api.getBots()]);
       setUser(meRes.user);
-      setMasterBotUsername(meRes.master_bot_username || 'BotHostUzBot');
+      setMasterBotUsername(meRes.master_bot_username || '');
       setPaymentCard(meRes.payment_card || '');
       setCardHolder(meRes.card_holder || '');
       if (meRes.plans?.pro && meRes.plans?.business) {

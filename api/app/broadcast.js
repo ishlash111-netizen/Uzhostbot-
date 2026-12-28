@@ -1,7 +1,7 @@
 import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
 import { decryptToken } from '../../lib/crypto.js';
 import { getEffectivePlan } from '../../lib/plans.js';
-import { escapeHtml, sendMessage } from '../../lib/telegram.js';
+import { escapeHtml, getMasterBotUsername, sendMessage } from '../../lib/telegram.js';
 
 const BATCH_SIZE = 20;
 
@@ -69,8 +69,8 @@ export default async function handler(req, res) {
   let blocked = 0;
   let failed = 0;
 
-  const masterUsername = (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, '');
-  const formattedText = effective.config.showBranding
+  const masterUsername = await getMasterBotUsername();
+  const formattedText = effective.config.showBranding && masterUsername
     ? `${escapeHtml(messageText)}\n\n<i>Yaratilgan: @${escapeHtml(masterUsername)}</i>`
     : escapeHtml(messageText);
 

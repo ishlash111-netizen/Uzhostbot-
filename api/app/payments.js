@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
 import { getAppSettings, mergePlansWithSettings } from '../../lib/plans.js';
+import { getMasterBotUsername } from '../../lib/telegram.js';
 
 async function expireStalePayments(supabase, nowIso) {
   await supabase
@@ -37,7 +38,7 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { payment });
     }
 
-    const [{ data: payments }, settings] = await Promise.all([
+    const [{ data: payments }, settings, masterBotUsername] = await Promise.all([
       supabase
         .from('payments')
         .select('id, plan, billing_cycle, duration_days, base_amount, unique_amount, status, receipt_file_id, expires_at, paid_at, created_at')
@@ -45,13 +46,14 @@ export default async function handler(req, res) {
         .order('created_at', { ascending: false })
         .limit(30),
       getAppSettings(supabase),
+      getMasterBotUsername(),
     ]);
 
     return sendJson(res, 200, {
       payments: payments || [],
       payment_card: settings.payment_card,
       card_holder: settings.card_holder,
-      master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
+      master_bot_username: masterBotUsername,
     });
   }
 
@@ -100,7 +102,10 @@ export default async function handler(req, res) {
       .limit(1)
       .maybeSingle();
 
-    const settings = await getAppSettings(supabase);
+    const [settings, masterBotUsername] = await Promise.all([
+      getAppSettings(supabase),
+      getMasterBotUsername(),
+    ]);
     const dynamicPlans = mergePlansWithSettings(settings);
 
     if (existingPending) {
@@ -109,7 +114,7 @@ export default async function handler(req, res) {
         reused: true,
         payment_card: settings.payment_card,
         card_holder: settings.card_holder,
-        master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
+        master_bot_username: masterBotUsername,
         instructions:
           "Ko'rsatilgan aniq noyob summani kartaga o'tkazing. To'lov SMS orqali avtomatik tasdiqlanadi yoki chek rasmini shu yerdan yuboring.",
       });
@@ -174,7 +179,7 @@ export default async function handler(req, res) {
       payment,
       payment_card: settings.payment_card,
       card_holder: settings.card_holder,
-      master_bot_username: (process.env.MASTER_BOT_USERNAME || 'BotHostUzBot').replace(/^@/, ''),
+      master_bot_username: masterBotUsername,
       instructions:
         "Ko'rsatilgan aniq noyob summani kartaga o'tkazing. To'lov SMS orqali avtomatik tasdiqlanadi yoki chek rasmini shu yerdan yuboring.",
     });

@@ -80,8 +80,15 @@ export function hapticError(): void {
   }
 }
 
-export function openTelegramBotLink(username: string, startParam?: string): void {
-  const clean = username.replace(/^@/, '');
+export function openTelegramBotLink(username: string, startParam?: string): boolean {
+  const clean = String(username || '')
+    .trim()
+    .replace(/^https?:\/\/t\.me\//i, '')
+    .replace(/^t\.me\//i, '')
+    .replace(/[/?#].*$/, '')
+    .replace(/^@+/, '')
+    .trim();
+  if (!clean) return false;
   const query = startParam ? `?start=${encodeURIComponent(startParam)}` : '';
   const url = `https://t.me/${clean}${query}`;
   const tg = getTelegramWebApp();
@@ -90,6 +97,7 @@ export function openTelegramBotLink(username: string, startParam?: string): void
   } else {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
+  return true;
 }
 
 export function requestTelegramContact(): Promise<{ supported: boolean; sent: boolean }> {
