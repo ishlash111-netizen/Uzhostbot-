@@ -80,9 +80,10 @@ export function hapticError(): void {
   }
 }
 
-export function openTelegramBotLink(username: string): void {
+export function openTelegramBotLink(username: string, startParam?: string): void {
   const clean = username.replace(/^@/, '');
-  const url = `https://t.me/${clean}`;
+  const query = startParam ? `?start=${encodeURIComponent(startParam)}` : '';
+  const url = `https://t.me/${clean}${query}`;
   const tg = getTelegramWebApp();
   if (tg?.openTelegramLink) {
     tg.openTelegramLink(url);

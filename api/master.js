@@ -5,6 +5,7 @@ import { calculateExtendedExpiry, formatMoney, getEffectivePlan, getPlanConfig }
 import {
   answerCallbackQuery,
   callTelegram,
+  copyMessage,
   editMessageCaption,
   editMessageText,
   escapeHtml,
@@ -402,7 +403,52 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { ok: true });
     }
 
-    // 3. /start buyrug'i
+    // 2.5 Admin foydalanuvchi murojaatiga reply qilib javob yozsa -> foydalanuvchiga uzatish
+    const replyTo = message.reply_to_message;
+    if (isAdminTgId(senderId) && replyTo && !/^\/[a-z]/i.test(text)) {
+      const replySource = `${replyTo.text || ''}\n${replyTo.caption || ''}`;
+      const idMatch = replySource.match(/#ID:(\d{5,15})/);
+      if (idMatch) {
+        const targetUserId = Number(idMatch[1]);
+        const sendHeader = await sendMessage(
+          token,
+          targetUserId,
+          '💬 <b>Administrator javobi:</b>'
+        );
+        const copyRes = await copyMessage(token, targetUserId, chatId, message.message_id);
+        if (copyRes?.ok) {
+          await sendMessage(token, chatId, `✅ Javobingiz foydalanuvchiga (<code>${targetUserId}</code>) yuborildi!`);
+        } else {
+          const reason = copyRes?.description || sendHeader?.description || 'Telegram xatoligi';
+          await sendMessage(token, chatId, `❌ Javob yuborilmadi: ${escapeHtml(reason)}`);
+        }
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    // 3. /start support — Profil -> "Admin bilan bog'lanish"
+    if (/^\/start(@\w+)?\s+support(\s|$)/i.test(text)) {
+      await sendMessage(
+        token,
+        chatId,
+        [
+          "📩 <b>Admin bilan bog'lanish</b>",
+          "",
+          "Savol, muammo yoki taklifingizni shu yerga yozib yuboring (matn, rasm, video, GIF yoki fayl bo'lishi mumkin).",
+          "",
+          "<i>Xabaringiz darhol administratorga yetkaziladi va javob shu bot orqali keladi.</i>",
+        ].join('\n'),
+        {
+          reply_markup: {
+            force_reply: true,
+            input_field_placeholder: 'Adminga xabaringizni yozing...',
+          },
+        }
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // 3.1 /start buyrug'i
     if (/^\/start(@\w+)?(\s|$)/i.test(text)) {
       const appUrl = getAppUrl();
       await sendBotSticker(token, chatId, 'welcome');
@@ -473,10 +519,76 @@ export default async function handler(req, res) {
       return sendJson(res, 200, { ok: true });
     }
 
-    // 4. To'lov cheki (photo yoki document) yuborilsa -> adminga uzatish
+    // 4. To'lov cheki (photo yoki document) va adminga murojaat xabarlari
+    const isReplyToSupport = Boolean(
+      replyTo &&
+        String(replyTo.text || '').includes("Admin bilan bog'lanish") &&
+        replyTo.from?.is_bot
+    );
+    const isSupportCommand = /^\/support(@\w+)?(\s|$)/i.test(text);
     const hasPhoto = Boolean(message.photo && message.photo.length > 0);
     const hasDoc = Boolean(message.document && message.document.file_id);
-    if (hasPhoto || hasDoc) {
+    const hasOtherMedia = Boolean(
+      message.video ||
+        message.animation ||
+        message.voice ||
+        message.audio ||
+        message.video_note ||
+        message.sticker
+    );
+
+    const forwardToAdmins = async () => {
+      const adminIds = getAdminTgIds();
+      if (adminIds.length === 0) {
+        await sendMessage(token, chatId, "⚙️ Admin sozlamalari hali yakunlanmagan.");
+        return;
+      }
+      const header = [
+        "📨 <b>Foydalanuvchidan yangi xabar!</b>",
+        "",
+        `👤 Ism: <b>${escapeHtml(fullName)}</b>${username ? ` (@${escapeHtml(username)})` : ''}`,
+        `📱 Telefon: <code>${escapeHtml(owner?.phone || "ko'rsatilmagan")}</code>`,
+        `🆔 TG ID: <code>${senderId}</code>`,
+        `🔖 #ID:${senderId}`,
+        "",
+        "<i>Javob berish uchun ushbu xabarga Reply qiling.</i>",
+      ].join('\n');
+
+      await Promise.allSettled(
+        adminIds.map(async (aid) => {
+          await sendMessage(token, aid, header);
+          await copyMessage(token, aid, chatId, message.message_id);
+        })
+      );
+
+      await sendMessage(
+        token,
+        chatId,
+        "✅ <b>Xabaringiz adminga yuborildi!</b>\n\nTez orada sizga shu bot orqali javob beramiz."
+      );
+    };
+
+    if (isSupportCommand) {
+      const supportText = text.replace(/^\/support(@\w+)?\s*/i, '').trim();
+      if (!supportText) {
+        await sendMessage(
+          token,
+          chatId,
+          "📩 <b>Admin bilan bog'lanish</b>\n\nXabaringizni shu yerga yozib yuboring — darhol administratorga yetkazamiz.",
+          {
+            reply_markup: {
+              force_reply: true,
+              input_field_placeholder: 'Adminga xabaringizni yozing...',
+            },
+          }
+        );
+        return sendJson(res, 200, { ok: true });
+      }
+      await forwardToAdmins();
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if ((hasPhoto || hasDoc) && !isReplyToSupport) {
       const adminIds = getAdminTgIds();
       if (adminIds.length === 0) {
         await sendMessage(token, chatId, "⚙️ Admin sozlamalari hali yakunlanmagan.");
@@ -493,18 +605,8 @@ export default async function handler(req, res) {
         .maybeSingle();
 
       if (!pendingPayment) {
-        await sendMessage(
-          token,
-          chatId,
-          "⚠️ <b>Kutilayotgan to'lov arizasi topilmadi.</b>\n\nAvval Mini App'dagi 💎 <b>Tariflar</b> bo'limidan tarif tanlab, to'lov yarating, so'ng chekni yuboring.",
-          {
-            reply_markup: {
-              inline_keyboard: [
-                [{ text: '💎 Tariflarni ochish', web_app: { url: getAppUrl() } }],
-              ],
-            },
-          }
-        );
+        // Kutilayotgan to'lov bo'lmasa — oddiy foydalanuvchi murojaati sifatida adminga uzatamiz
+        await forwardToAdmins();
         return sendJson(res, 200, { ok: true });
       }
 
@@ -558,6 +660,17 @@ export default async function handler(req, res) {
         chatId,
         "⏳ <b>Chekingiz adminga yuborildi!</b>\n\nTekshiruv yakunlanishi bilan sizga darhol xabar beramiz. Odatda bu bir necha daqiqa oladi. ✨"
       );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // Oddiy matn, rasm/fayl (support reply), video, GIF, ovozli xabar -> adminga uzatish
+    const isPlainUserMessage =
+      isReplyToSupport ||
+      hasOtherMedia ||
+      (Boolean(text) && !text.startsWith('/'));
+
+    if (isPlainUserMessage && !isAdminTgId(senderId)) {
+      await forwardToAdmins();
       return sendJson(res, 200, { ok: true });
     }
 

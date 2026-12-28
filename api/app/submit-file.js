@@ -57,7 +57,8 @@ function parseMultipart(req) {
         stream.resume();
         return;
       }
-      fileName = info.filename || 'bot_file.txt';
+      const rawName = String(info.filename || 'bot_file.py').trim();
+      fileName = rawName || 'bot_file.py';
       mimeType = info.mimeType || 'application/octet-stream';
       const chunks = [];
       stream.on('data', (chunk) => chunks.push(chunk));

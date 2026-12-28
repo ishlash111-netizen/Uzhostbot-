@@ -198,6 +198,28 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+
+  adminBroadcast: (
+    target: 'all' | 'registered' | 'paid' | 'free',
+    text: string,
+    file?: File | null
+  ) => {
+    const form = new FormData();
+    form.append('target', target);
+    if (text.trim()) {
+      form.append('text', text.trim());
+    }
+    if (file) {
+      form.append('file', file);
+    }
+    return requestJson<{ ok: boolean; total: number; sent: number; failed: number }>(
+      '/api/app/admin-broadcast',
+      {
+        method: 'POST',
+        body: form,
+      }
+    );
+  },
 };
 
 export function formatMoneyUz(amount: number): string {

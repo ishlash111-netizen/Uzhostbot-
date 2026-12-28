@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Ban,
@@ -6,12 +6,14 @@ import {
   Check,
   CreditCard,
   FileCode2,
+  Film,
   Gift,
   Image as ImageIcon,
   Loader2,
   Lock,
   Megaphone,
   MessageSquare,
+  Paperclip,
   Pause,
   Play,
   RefreshCw,
@@ -60,6 +62,48 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
   // Global broadcast
   const [broadcastTarget, setBroadcastTarget] = useState<'all' | 'registered' | 'paid' | 'free'>('all');
   const [broadcastText, setBroadcastText] = useState('');
+  const [broadcastFile, setBroadcastFile] = useState<File | null>(null);
+  const [broadcastPreviewUrl, setBroadcastPreviewUrl] = useState<string | null>(null);
+  const broadcastFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (broadcastPreviewUrl) {
+        URL.revokeObjectURL(broadcastPreviewUrl);
+      }
+    };
+  }, [broadcastPreviewUrl]);
+
+  const clearBroadcastFile = () => {
+    if (broadcastPreviewUrl) {
+      URL.revokeObjectURL(broadcastPreviewUrl);
+    }
+    setBroadcastPreviewUrl(null);
+    setBroadcastFile(null);
+    if (broadcastFileInputRef.current) {
+      broadcastFileInputRef.current.value = '';
+    }
+  };
+
+  const handleBroadcastFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const maxBytes = 4.4 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      onToast('error', "Fayl hajmi 4.4 MB dan oshmasligi kerak.");
+      e.target.value = '';
+      return;
+    }
+    if (broadcastPreviewUrl) {
+      URL.revokeObjectURL(broadcastPreviewUrl);
+    }
+    setBroadcastFile(file);
+    if (file.type.startsWith('image/')) {
+      setBroadcastPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setBroadcastPreviewUrl(null);
+    }
+  };
 
   // Platform settings (card & plan prices)
   const [cardInput, setCardInput] = useState('');
@@ -748,7 +792,73 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
 
             <div className="flex flex-col gap-1.5">
               <label className="text-[13px] font-semibold text-[#0F172A]">
-                Xabar matni
+                Media yoki fayl biriktirish (ixtiyoriy)
+              </label>
+              <input
+                key="broadcast-media-input"
+                ref={broadcastFileInputRef}
+                type="file"
+                onChange={handleBroadcastFileChange}
+                className="hidden"
+              />
+              {broadcastFile ? (
+                <div className="p-3 rounded-xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {broadcastPreviewUrl ? (
+                      <img
+                        src={broadcastPreviewUrl}
+                        alt="Yuklangan rasm"
+                        className="w-12 h-12 rounded-lg object-cover border border-[#E2E8F0] shrink-0"
+                      />
+                    ) : broadcastFile.type.startsWith('video/') ? (
+                      <div className="w-11 h-11 rounded-lg bg-[#EEF0FF] text-[#0050CB] flex items-center justify-center shrink-0">
+                        <Film className="w-5 h-5" />
+                      </div>
+                    ) : (
+                      <div className="w-11 h-11 rounded-lg bg-[#EEF0FF] text-[#0050CB] flex items-center justify-center shrink-0">
+                        <Paperclip className="w-5 h-5" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-[#0F172A] truncate">
+                        {broadcastFile.name}
+                      </p>
+                      <p className="text-[11px] text-[#64748B] tabular-nums">
+                        {formatFileSize(broadcastFile.size)}
+                        {broadcastFile.type === 'image/gif' || broadcastFile.name.toLowerCase().endsWith('.gif')
+                          ? ' • GIF'
+                          : broadcastFile.type.startsWith('image/')
+                          ? ' • Rasm'
+                          : broadcastFile.type.startsWith('video/')
+                          ? ' • Video'
+                          : ' • Fayl'}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Faylni olib tashlash"
+                    onClick={clearBroadcastFile}
+                    className="w-8 h-8 rounded-full bg-white border border-[#E2E8F0] text-[#64748B] hover:text-[#DC2626] flex items-center justify-center shrink-0"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => broadcastFileInputRef.current?.click()}
+                  className="w-full rounded-xl border border-dashed border-[#0050CB]/45 bg-[#F8FAFC] hover:bg-[#EEF4FF]/70 px-4 py-4 flex items-center justify-center gap-2 text-[13px] font-semibold text-[#0050CB] transition-colors mac-press"
+                >
+                  <Paperclip className="w-4 h-4" />
+                  <span>Rasm, video, GIF yoki fayl tanlash (max 4.4 MB)</span>
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[13px] font-semibold text-[#0F172A]">
+                Xabar matni {broadcastFile ? '(izoh, ixtiyoriy)' : ''}
               </label>
               <textarea
                 rows={5}
@@ -765,22 +875,31 @@ export function AdminPage({ onBackHome, onToast }: AdminPageProps) {
 
             <button
               type="button"
-              disabled={busyId === 'broadcast-all' || !broadcastText.trim()}
+              disabled={busyId === 'broadcast-all' || (!broadcastText.trim() && !broadcastFile)}
               onClick={async () => {
-                const res = await runAction(
-                  'broadcast-all',
-                  { action: 'broadcast_all', target: broadcastTarget, text: broadcastText.trim() },
-                  'Xabarnoma yuborildi.'
-                );
-                if (res?.ok) {
+                setBusyId('broadcast-all');
+                try {
+                  const res = await api.adminBroadcast(
+                    broadcastTarget,
+                    broadcastText.trim(),
+                    broadcastFile
+                  );
                   onToast(
                     'success',
                     `Yuborildi: ${res.sent ?? 0} ta • Xato: ${res.failed ?? 0} ta`
                   );
                   setBroadcastText('');
+                  clearBroadcastFile();
+                } catch (err) {
+                  onToast(
+                    'error',
+                    err instanceof ApiError ? err.message : 'Xabarnoma yuborilmadi.'
+                  );
+                } finally {
+                  setBusyId(null);
                 }
               }}
-              className="w-full h-12 rounded-2xl bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2"
+              className="w-full h-12 rounded-2xl bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[15px] font-semibold inline-flex items-center justify-center gap-2 mac-press"
             >
               {busyId === 'broadcast-all' ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

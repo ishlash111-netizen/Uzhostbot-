@@ -4,6 +4,7 @@ import {
   Calendar,
   ChevronRight,
   CreditCard,
+  Headphones,
   ImagePlus,
   Loader2,
   LogOut,
@@ -16,12 +17,19 @@ import {
 } from 'lucide-react';
 import type { BotItem, PaymentItem, UserProfile } from '../types';
 import { api, ApiError, formatDateUz, formatMoneyUz } from '../lib/api';
-import { closeTelegramApp, hapticError, hapticLight, hapticSuccess } from '../lib/telegram';
+import {
+  closeTelegramApp,
+  hapticError,
+  hapticLight,
+  hapticSuccess,
+  openTelegramBotLink,
+} from '../lib/telegram';
 
 interface ProfileScreenProps {
   user: UserProfile;
   bots: BotItem[];
   payments: PaymentItem[];
+  masterBotUsername: string;
   isPreview: boolean;
   onOpenAdmin?: () => void;
   onOpenPlans: () => void;
@@ -43,6 +51,7 @@ export function ProfileScreen({
   user,
   bots,
   payments,
+  masterBotUsername,
   isPreview,
   onOpenAdmin,
   onOpenPlans,
@@ -403,6 +412,31 @@ export function ProfileScreen({
           )}
         </div>
       </section>
+
+      {/* Contact Admin via Bot */}
+      <button
+        type="button"
+        onClick={() => {
+          hapticLight();
+          openTelegramBotLink(masterBotUsername, 'support');
+        }}
+        className="w-full p-4 rounded-[20px] liquid-glass-card flex items-center justify-between gap-3 hover:bg-white/90 mac-press"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="w-10 h-10 rounded-[14px] bg-[#EEF0FF] text-[#0050CB] inline-flex items-center justify-center shrink-0">
+            <Headphones className="w-5 h-5" />
+          </span>
+          <div className="text-left min-w-0">
+            <p className="text-[15px] font-semibold text-[#191B24] truncate">
+              Admin bilan bog&apos;lanish
+            </p>
+            <p className="text-[12px] text-[#424656] truncate">
+              Bot orqali to&apos;g&apos;ridan-to&apos;g&apos;ri xabar yuboring
+            </p>
+          </div>
+        </div>
+        <ChevronRight className="w-5 h-5 text-[#727687] shrink-0" />
+      </button>
 
       {/* Payment Screenshot Upload (exact design card) */}
       <section className="flex flex-col gap-2.5">

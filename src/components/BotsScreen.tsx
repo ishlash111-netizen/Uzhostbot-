@@ -140,10 +140,11 @@ export function BotsScreen({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const extIdx = file.name.lastIndexOf('.');
-    const ext = extIdx !== -1 ? file.name.slice(extIdx).toLowerCase() : '';
+    const cleanName = String(file.name || '').trim();
+    const extIdx = cleanName.lastIndexOf('.');
+    const ext = extIdx !== -1 ? cleanName.slice(extIdx).toLowerCase() : '';
     if (!ALLOWED_EXT.includes(ext)) {
-      onToast('error', 'Ruxsat etilgan formatlar: .py, .js, .zip, .txt, .json');
+      onToast('error', `Ruxsat etilgan formatlar: .py, .js, .zip, .txt, .json (tanlandi: ${ext || "noma'lum"})`);
       e.target.value = '';
       return;
     }
@@ -592,7 +593,6 @@ export function BotsScreen({
                     key="bot-file-input"
                     ref={fileInputRef}
                     type="file"
-                    accept=".py,.js,.zip,.txt,.json"
                     onChange={handleFileChange}
                     className="hidden"
                   />

@@ -279,6 +279,7 @@ export default function App() {
             user={user}
             bots={bots}
             payments={payments}
+            masterBotUsername={masterBotUsername}
             isPreview={isPreview}
             onOpenAdmin={() => navigate('/admin')}
             onOpenPlans={() => setActiveTab('plans')}
