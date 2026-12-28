@@ -73,6 +73,7 @@ export default async function handler(req, res) {
               { command: 'start', description: '🚀 Botni ishga tushirish' },
               { command: 'status', description: '📊 Tarif va botlar holati' },
               { command: 'help', description: "📖 Yordam va qo'llanma" },
+              { command: 'support', description: "📩 Admin bilan bog'lanish" },
               { command: 'id', description: '🆔 Telegram ID ni bilish' },
             ],
           }),
@@ -554,12 +555,37 @@ export default async function handler(req, res) {
         "<i>Javob berish uchun ushbu xabarga Reply qiling.</i>",
       ].join('\n');
 
-      await Promise.allSettled(
+      const results = await Promise.allSettled(
         adminIds.map(async (aid) => {
-          await sendMessage(token, aid, header);
-          await copyMessage(token, aid, chatId, message.message_id);
+          const headerRes = await sendMessage(token, aid, header);
+          const copyRes = await copyMessage(token, aid, chatId, message.message_id);
+          if (!headerRes?.ok && !copyRes?.ok) {
+            throw new Error(headerRes?.description || copyRes?.description || `Admin ${aid} ga yuborilmadi`);
+          }
+          if (!copyRes?.ok) {
+            console.error(`Support copyMessage failed for admin ${aid}:`, copyRes?.description);
+          }
+          return { aid, headerOk: Boolean(headerRes?.ok), copyOk: Boolean(copyRes?.ok) };
         })
       );
+
+      const delivered = results.filter((r) => r.status === 'fulfilled');
+      const failed = results.filter((r) => r.status === 'rejected');
+      if (failed.length > 0) {
+        console.error(
+          'Support forward partial/full failure:',
+          failed.map((f) => (f.reason instanceof Error ? f.reason.message : String(f.reason)))
+        );
+      }
+
+      if (delivered.length === 0) {
+        await sendMessage(
+          token,
+          chatId,
+          "⚠️ <b>Xabaringizni adminga yetkazib bo'lmadi.</b>\n\nIltimos, birozdan so'ng qayta urinib ko'ring."
+        );
+        return;
+      }
 
       await sendMessage(
         token,
@@ -669,7 +695,7 @@ export default async function handler(req, res) {
       hasOtherMedia ||
       (Boolean(text) && !text.startsWith('/'));
 
-    if (isPlainUserMessage && !isAdminTgId(senderId)) {
+    if (isReplyToSupport || (isPlainUserMessage && !isAdminTgId(senderId))) {
       await forwardToAdmins();
       return sendJson(res, 200, { ok: true });
     }
