@@ -79,9 +79,9 @@ export const api = {
       ai_prompt: string;
       ai_enabled: boolean;
       buttons_count: number;
-    }>('/api/app/ai-setup', {
+    }>('/api/app/bots', {
       method: 'POST',
-      body: JSON.stringify({ bot_id: botId, description }),
+      body: JSON.stringify({ action: 'ai_setup', bot_id: botId, description }),
     }),
 
   deleteBot: (id: string) =>

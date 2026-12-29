@@ -1,6 +1,7 @@
 import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../lib/auth.js';
 import { decryptToken, encryptToken, generateWebhookSecret } from '../../lib/crypto.js';
 import { getEffectivePlan } from '../../lib/plans.js';
+import { generateBotConfig, isGroqConfigured } from '../../lib/groq.js';
 import { deleteWebhook, getMasterBotUsername, getMe, setWebhook } from '../../lib/telegram.js';
 
 function getAppUrl() {
@@ -74,6 +75,80 @@ export default async function handler(req, res) {
     }
 
     const body = await parseJsonBody(req);
+
+    if (body.action === 'ai_setup') {
+      if (!isGroqConfigured()) {
+        return sendJson(res, 503, { error: 'GROQ_API_KEY hali Vercelda sozlanmagan.' });
+      }
+
+      const botId = String(body.bot_id || '').trim();
+      const description = String(body.description || '').trim();
+      if (!botId || !description) {
+        return sendJson(res, 400, { error: 'Bot ID va biznes tavsifini kiriting.' });
+      }
+
+      const { data: bot } = await supabase
+        .from('bots')
+        .select('id, owner_tg_id, bot_username')
+        .eq('id', botId)
+        .eq('owner_tg_id', owner.tg_user_id)
+        .maybeSingle();
+
+      if (!bot) {
+        return sendJson(res, 404, { error: 'Bot topilmadi' });
+      }
+
+      let cfg;
+      try {
+        cfg = await generateBotConfig(description);
+      } catch (err) {
+        return sendJson(res, 502, {
+          error: err instanceof Error ? err.message : "Groq AI bilan bog'lanib bo'lmadi",
+        });
+      }
+
+      const { error: aiUpdateErr } = await supabase
+        .from('bots')
+        .update({
+          start_text: cfg.start_text,
+          ai_prompt: cfg.ai_prompt,
+          ai_enabled: true,
+        })
+        .eq('id', bot.id)
+        .eq('owner_tg_id', owner.tg_user_id);
+
+      const aiColumnsReady = !aiUpdateErr;
+      if (aiUpdateErr) {
+        await supabase
+          .from('bots')
+          .update({ start_text: cfg.start_text })
+          .eq('id', bot.id)
+          .eq('owner_tg_id', owner.tg_user_id);
+      }
+
+      const allowedBtns = cfg.buttons.slice(0, effective.config.maxButtons);
+      if (allowedBtns.length > 0) {
+        await supabase.from('buttons').delete().eq('bot_id', bot.id);
+        await supabase.from('buttons').insert(
+          allowedBtns.map((b, i) => ({
+            bot_id: bot.id,
+            label: b.label,
+            reply_text: b.reply_text,
+            sort_order: i,
+          }))
+        );
+      }
+
+      return sendJson(res, 200, {
+        ok: true,
+        ai_columns_ready: aiColumnsReady,
+        start_text: cfg.start_text,
+        ai_prompt: cfg.ai_prompt,
+        ai_enabled: aiColumnsReady,
+        buttons_count: allowedBtns.length,
+      });
+    }
+
     const rawToken = String(body.token || '').trim();
     const startText = String(body.start_text || 'Assalomu alaykum! Botimizga xush kelibsiz.').trim().slice(0, 2000);
 
