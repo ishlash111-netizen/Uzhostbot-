@@ -65,10 +65,26 @@ async function resetUserState(supabase, chatId) {
     );
 }
 
-function getAppUrl() {
-  const raw = String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim();
-  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-  return withScheme.replace(/\/+$/, '');
+function getAppUrl(req) {
+  const raw = String(process.env.APP_URL || '').trim();
+  if (raw) {
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    return withScheme.replace(/\/+$/, '');
+  }
+  if (req?.headers) {
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    const proto = String(req.headers['x-forwarded-proto'] || 'https')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const safeProto = proto === 'http' ? 'http' : 'https';
+    if (host && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host)) {
+      return `${safeProto}://${host}`;
+    }
+  }
+  return 'https://bothost-uz-app.vercel.app';
 }
 
 async function checkDatabaseOk() {
@@ -609,7 +625,16 @@ export default async function handler(req, res) {
     if (text && !text.startsWith('/') && !isReplyToSupport) {
       const state = await getUserState(supabase, chatId);
       if (state.step && state.step !== 'idle') {
-        const handled = await handleStatefulMessage(token, supabase, owner, senderId, chatId, text, state);
+        const handled = await handleStatefulMessage(
+          token,
+          supabase,
+          owner,
+          senderId,
+          chatId,
+          text,
+          state,
+          getAppUrl(req)
+        );
         if (handled) {
           return sendJson(res, 200, { ok: true });
         }
@@ -1291,7 +1316,7 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
   }
 }
 
-async function handleStatefulMessage(token, supabase, owner, senderId, chatId, text, state) {
+async function handleStatefulMessage(token, supabase, owner, senderId, chatId, text, state, appUrl = getAppUrl()) {
   const step = state.step;
   const botId = state.selected_bot_id;
 
@@ -1320,7 +1345,7 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
         token,
         chatId,
         "⏳ Sinov muddati tugagan. Bot ulash uchun Mini App'dan tarif tanlang.",
-        { reply_markup: { inline_keyboard: [[{ text: '💎 Tariflar', web_app: { url: getAppUrl() } }]] } }
+        { reply_markup: { inline_keyboard: [[{ text: '💎 Tariflar', web_app: { url: appUrl } }]] } }
       );
       return true;
     }
@@ -1341,7 +1366,7 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
         token,
         chatId,
         `⚠️ Joriy tarifingiz limiti: <b>${effective.config.maxBots} ta bot</b>. Ko'proq bot ulash uchun tarifni yangilang.`,
-        { reply_markup: { inline_keyboard: [[{ text: '💎 Tariflar', web_app: { url: getAppUrl() } }]] } }
+        { reply_markup: { inline_keyboard: [[{ text: '💎 Tariflar', web_app: { url: appUrl } }]] } }
       );
       return true;
     }
@@ -1397,7 +1422,7 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
       return true;
     }
 
-    const webhookUrl = `${getAppUrl()}/api/bot/${inserted.id}`;
+    const webhookUrl = `${appUrl}/api/bot/${inserted.id}`;
     const hookRes = await setWebhook(rawToken, webhookUrl, webhookSecret);
     if (!hookRes?.ok) {
       await supabase.from('bots').delete().eq('id', inserted.id);
@@ -1461,13 +1486,18 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
       return true;
     }
 
-    await supabase.from('buttons').insert({
+    const { error: btnErr } = await supabase.from('buttons').insert({
       bot_id: botId,
       label,
       reply_text: replyText,
       sort_order: count || 0,
     });
     await resetUserState(supabase, chatId).catch(() => {});
+    if (btnErr) {
+      console.error('Master builder button insert error:', btnErr.message);
+      await sendMessage(token, chatId, "❌ Tugmani saqlashda xatolik yuz berdi.");
+      return true;
+    }
     await sendMessage(token, chatId, `✅ Tugma qo'shildi: <b>${escapeHtml(label)}</b>`);
     await renderBotPanel(token, supabase, chatId, botId, senderId);
     return true;
@@ -1495,7 +1525,7 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
     await sendMessage(token, chatId, '✨ <i>Groq AI botingizni sozlamoqda, bir necha soniya kuting...</i>');
     try {
       const cfg = await generateBotConfig(text);
-      await supabase
+      const { error: aiUpdateErr } = await supabase
         .from('bots')
         .update({
           start_text: cfg.start_text,
@@ -1504,6 +1534,19 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
         })
         .eq('id', botId)
         .eq('owner_tg_id', senderId);
+
+      const aiColumnsReady = !aiUpdateErr;
+      if (aiUpdateErr) {
+        console.error('awaiting_ai_setup AI update fallback:', aiUpdateErr.message);
+        const { error: startOnlyErr } = await supabase
+          .from('bots')
+          .update({ start_text: cfg.start_text })
+          .eq('id', botId)
+          .eq('owner_tg_id', senderId);
+        if (startOnlyErr) {
+          throw new Error("Bot sozlamalarini bazaga saqlab bo'lmadi");
+        }
+      }
 
       const effective = getEffectivePlan(owner);
       const allowedBtns = cfg.buttons.slice(0, effective.config.maxButtons);
@@ -1528,7 +1571,9 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
           '🎉 <b>AI botingizni muvaffaqiyatli sozladi!</b>',
           '',
           `🔘 Qo'shilgan tugmalar: <b>${allowedBtns.length} ta</b>`,
-          '🤖 AI yordamchi: <b>YOQIQ</b>',
+          aiColumnsReady
+            ? '🤖 AI yordamchi: <b>YOQIQ</b>'
+            : "⚠️ AI ustunlari bazada hali yo'q — <code>supabase_ai_migration.sql</code> ni Supabase SQL Editor'da ishga tushiring.",
         ].join('\n')
       );
       await renderBotPanel(token, supabase, chatId, botId, senderId);
