@@ -20,14 +20,22 @@ export default async function handler(req, res) {
   const { owner, supabase } = auth;
 
   if (req.method === 'GET') {
-    const { data: bots, error } = await supabase
+    let { data: bots, error } = await supabase
       .from('bots')
-      .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, is_active, created_at')
       .eq('owner_tg_id', owner.tg_user_id)
       .order('created_at', { ascending: false });
 
     if (error) {
-      return sendJson(res, 500, { error: "Botlar ro'yxatini olishda xatolik" });
+      const fallback = await supabase
+        .from('bots')
+        .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+        .eq('owner_tg_id', owner.tg_user_id)
+        .order('created_at', { ascending: false });
+      if (fallback.error) {
+        return sendJson(res, 500, { error: "Botlar ro'yxatini olishda xatolik" });
+      }
+      bots = (fallback.data || []).map((b) => ({ ...b, ai_enabled: false, ai_prompt: '' }));
     }
 
     const enriched = await Promise.all(
@@ -44,6 +52,8 @@ export default async function handler(req, res) {
         ]);
         return {
           ...bot,
+          ai_enabled: Boolean(bot.ai_enabled),
+          ai_prompt: String(bot.ai_prompt || ''),
           users_count: usersCount || 0,
           buttons_count: buttonsCount || 0,
         };
@@ -181,6 +191,12 @@ export default async function handler(req, res) {
       }
       updates.is_active = body.is_active;
     }
+    if (typeof body.ai_enabled === 'boolean') {
+      updates.ai_enabled = body.ai_enabled;
+    }
+    if (typeof body.ai_prompt === 'string') {
+      updates.ai_prompt = body.ai_prompt.trim().slice(0, 2500);
+    }
 
     if (Object.keys(updates).length === 0) {
       return sendJson(res, 400, { error: "Yangilanadigan ma'lumot yo'q" });
@@ -191,14 +207,29 @@ export default async function handler(req, res) {
       .update(updates)
       .eq('id', botId)
       .eq('owner_tg_id', owner.tg_user_id)
-      .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, is_active, created_at')
       .maybeSingle();
 
-    if (error || !updated) {
+    if (error) {
+      if (updates.ai_enabled !== undefined || updates.ai_prompt !== undefined) {
+        return sendJson(res, 400, {
+          error: "Avval Supabase SQL Editor'da supabase_ai_migration.sql ni ishga tushiring.",
+        });
+      }
+      return sendJson(res, 500, { error: 'Botni yangilashda xatolik yuz berdi' });
+    }
+
+    if (!updated) {
       return sendJson(res, 404, { error: 'Bot topilmadi' });
     }
 
-    return sendJson(res, 200, { bot: updated });
+    return sendJson(res, 200, {
+      bot: {
+        ...updated,
+        ai_enabled: Boolean(updated.ai_enabled),
+        ai_prompt: String(updated.ai_prompt || ''),
+      },
+    });
   }
 
   if (req.method === 'DELETE') {

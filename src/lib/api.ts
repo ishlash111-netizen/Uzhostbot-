@@ -62,10 +62,26 @@ export const api = {
       body: JSON.stringify({ token, start_text: startText }),
     }),
 
-  updateBot: (id: string, updates: { start_text?: string; is_active?: boolean }) =>
+  updateBot: (
+    id: string,
+    updates: { start_text?: string; is_active?: boolean; ai_enabled?: boolean; ai_prompt?: string }
+  ) =>
     requestJson<{ bot: BotItem }>('/api/app/bots', {
       method: 'PATCH',
       body: JSON.stringify({ id, ...updates }),
+    }),
+
+  aiSetupBot: (botId: string, description: string) =>
+    requestJson<{
+      ok: boolean;
+      ai_columns_ready: boolean;
+      start_text: string;
+      ai_prompt: string;
+      ai_enabled: boolean;
+      buttons_count: number;
+    }>('/api/app/ai-setup', {
+      method: 'POST',
+      body: JSON.stringify({ bot_id: botId, description }),
     }),
 
   deleteBot: (id: string) =>

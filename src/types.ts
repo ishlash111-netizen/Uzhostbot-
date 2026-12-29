@@ -32,6 +32,8 @@ export interface BotItem {
   bot_username: string;
   bot_name: string;
   start_text: string;
+  ai_enabled?: boolean;
+  ai_prompt?: string;
   is_active: boolean;
   created_at: string;
   users_count: number;

@@ -14,6 +14,8 @@ import {
   Pencil,
   ExternalLink,
   Check,
+  Sparkles,
+  Brain,
 } from 'lucide-react';
 import type { BotButton, BotItem, UserProfile } from '../types';
 import { api, ApiError } from '../lib/api';
@@ -29,7 +31,7 @@ interface BotDetailScreenProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type ModalType = null | 'start' | 'buttons' | 'broadcast' | 'delete';
+type ModalType = null | 'start' | 'buttons' | 'broadcast' | 'ai' | 'delete';
 
 export function BotDetailScreen({
   bot,
@@ -64,9 +66,18 @@ export function BotDetailScreen({
   // O'chirish
   const [deleting, setDeleting] = useState(false);
 
+  // Groq AI
+  const [aiEnabled, setAiEnabled] = useState(Boolean(bot.ai_enabled));
+  const [aiPrompt, setAiPrompt] = useState(bot.ai_prompt ?? '');
+  const [aiDescription, setAiDescription] = useState('');
+  const [savingAi, setSavingAi] = useState(false);
+  const [runningAiSetup, setRunningAiSetup] = useState(false);
+
   useEffect(() => {
     setStartText(bot.start_text ?? '');
-  }, [bot.start_text]);
+    setAiEnabled(Boolean(bot.ai_enabled));
+    setAiPrompt(bot.ai_prompt ?? '');
+  }, [bot.start_text, bot.ai_enabled, bot.ai_prompt]);
 
   useEffect(() => {
     if (activeModal === 'buttons' && !isPreview) {
@@ -217,6 +228,62 @@ export function BotDetailScreen({
     }
   };
 
+  const handleSaveAiSettings = async (nextEnabled = aiEnabled) => {
+    setSavingAi(true);
+    try {
+      const res = await api.updateBot(bot.id, {
+        ai_enabled: nextEnabled,
+        ai_prompt: aiPrompt.trim(),
+      });
+      setAiEnabled(Boolean(res.bot.ai_enabled));
+      onBotUpdated({
+        ...bot,
+        ai_enabled: Boolean(res.bot.ai_enabled),
+        ai_prompt: res.bot.ai_prompt ?? '',
+      });
+      hapticSuccess();
+      onToast(
+        'success',
+        nextEnabled ? 'AI yordamchi sozlandi va yoqildi!' : "AI yordamchi o'chirildi."
+      );
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : 'AI sozlamalarini saqlab bo‘lmadi.');
+    } finally {
+      setSavingAi(false);
+    }
+  };
+
+  const handleRunAiSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!aiDescription.trim()) {
+      onToast('error', 'Biznesingiz haqida 1 gap yozing.');
+      return;
+    }
+    setRunningAiSetup(true);
+    try {
+      const res = await api.aiSetupBot(bot.id, aiDescription.trim());
+      setStartText(res.start_text);
+      setAiPrompt(res.ai_prompt);
+      setAiEnabled(res.ai_enabled);
+      setAiDescription('');
+      onBotUpdated({
+        ...bot,
+        start_text: res.start_text,
+        ai_prompt: res.ai_prompt,
+        ai_enabled: res.ai_enabled,
+        buttons_count: res.buttons_count,
+      });
+      hapticSuccess();
+      onToast('success', `AI botni sozladi! ${res.buttons_count} ta tugma yaratildi.`);
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : 'AI sozlashda xatolik.');
+    } finally {
+      setRunningAiSetup(false);
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {/* Contextual Header */}
@@ -323,6 +390,38 @@ export function BotDetailScreen({
 
         <button
           type="button"
+          onClick={() => setActiveModal('ai')}
+          className="w-full text-left liquid-glass-card-featured rounded-[20px] p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-[14px] bg-[#0050CB] text-white inline-flex items-center justify-center shrink-0">
+              <Sparkles className="w-5 h-5" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[15px] font-semibold text-[#191B24]">
+                  AI Yordamchi (Groq)
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                    aiEnabled
+                      ? 'bg-[#D1FAE5] text-[#065F46]'
+                      : 'bg-[#ECEDFA] text-[#424656]'
+                  }`}
+                >
+                  {aiEnabled ? 'YOQIQ' : "O'CHIQ"}
+                </span>
+              </div>
+              <span className="text-[12px] text-[#424656]">
+                1 gapdan avto-sozlash va aqlli javoblar
+              </span>
+            </div>
+          </div>
+          <ChevronRight className="w-5 h-5 text-[#424656] shrink-0" />
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveModal('broadcast')}
           className="w-full text-left liquid-glass-card rounded-[20px] p-4 flex items-center justify-between gap-3 active:scale-[0.99] transition-transform"
         >
@@ -366,6 +465,7 @@ export function BotDetailScreen({
                 {activeModal === 'start' && '/start matnini tahrirlash'}
                 {activeModal === 'buttons' && 'Tugmalar boshqaruvi'}
                 {activeModal === 'broadcast' && 'Rassilka yuborish'}
+                {activeModal === 'ai' && 'AI Yordamchi va Avto-sozlash'}
                 {activeModal === 'delete' && "Botni o'chirish"}
               </h2>
               <button
@@ -545,6 +645,96 @@ export function BotDetailScreen({
                   <span>Yuborish</span>
                 </button>
               </form>
+            )}
+
+            {activeModal === 'ai' && (
+              <div className="flex flex-col gap-4">
+                {/* Auto setup via Groq */}
+                <form
+                  onSubmit={handleRunAiSetup}
+                  className="liquid-glass-card-featured rounded-[20px] p-4 flex flex-col gap-3"
+                >
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-[#0050CB]" />
+                    <span className="text-[14px] font-bold text-[#191B24]">
+                      AI bilan avtomatik sozlash
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-[#424656] leading-relaxed">
+                    Biznesingiz haqida 1 gap yozing — AI /start matni, tugmalar va AI yo&apos;riqnomani avtomatik yaratadi.
+                  </p>
+                  <textarea
+                    rows={2}
+                    value={aiDescription}
+                    onChange={(e) => setAiDescription(e.target.value)}
+                    placeholder="Masalan: Toshkentda gullar yetkazib berish do'koni, 24/7 ishlaymiz..."
+                    className="w-full p-3 rounded-[12px] bg-white/90 border border-[#C2C6D8]/70 text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={runningAiSetup}
+                    className="w-full h-10 rounded-[12px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    {runningAiSetup ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>AI yaratmoqda...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Avtomatik yaratish</span>
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                {/* Manual AI Toggle & System Prompt */}
+                <div className="liquid-glass-card rounded-[20px] p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Brain className="w-4 h-4 text-[#0050CB]" />
+                      <span className="text-[14px] font-semibold text-[#191B24]">
+                        AI javob berish
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={aiEnabled}
+                      disabled={savingAi}
+                      onClick={() => handleSaveAiSettings(!aiEnabled)}
+                      className={`relative inline-flex h-7 w-12 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors ${
+                        aiEnabled ? 'bg-[#0050CB]' : 'bg-[#C2C6D8]'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none inline-block h-6 w-6 rounded-full bg-white shadow-sm transition-transform ${
+                          aiEnabled ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  <textarea
+                    rows={4}
+                    value={aiPrompt}
+                    onChange={(e) => setAiPrompt(e.target.value)}
+                    placeholder="AI yo'riqnomasi: kompaniya haqida, narxlar, manzil va ish vaqtini yozing..."
+                    maxLength={2500}
+                    className="w-full p-3 rounded-[12px] bg-white/90 border border-[#C2C6D8]/70 text-[13px] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={savingAi}
+                    onClick={() => handleSaveAiSettings(aiEnabled)}
+                    className="w-full h-10 rounded-[12px] bg-white/90 border border-[#C2C6D8]/70 hover:bg-white text-[#0050CB] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+                  >
+                    {savingAi && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>AI yo&apos;riqnomani saqlash</span>
+                  </button>
+                </div>
+              </div>
             )}
 
             {activeModal === 'delete' && (

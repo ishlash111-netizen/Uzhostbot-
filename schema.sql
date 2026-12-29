@@ -30,6 +30,8 @@ create table if not exists public.bots (
   encrypted_token text not null,
   webhook_secret text not null,
   start_text text not null default 'Assalomu alaykum! Botimizga xush kelibsiz.',
+  ai_enabled boolean not null default false,
+  ai_prompt text not null default '',
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );
@@ -110,6 +112,25 @@ create table if not exists public.app_settings (
   updated_at timestamptz not null default now()
 );
 
+-- 8. Master Bot ko'p bosqichli suhbat holatlari (serverless xotirasi)
+create table if not exists public.user_states (
+  chat_id bigint primary key,
+  step text not null default 'idle' check (
+    step in (
+      'idle',
+      'awaiting_token',
+      'awaiting_start_text',
+      'awaiting_ai_prompt',
+      'awaiting_ai_setup',
+      'awaiting_button'
+    )
+  ),
+  selected_bot_id uuid references public.bots (id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_user_states_step on public.user_states (step);
+
 -- RLS (Row Level Security) — barcha jadvallarni tashqi anon kirishidan yopamiz.
 -- Backend service_role key bilan ishlagani uchun RLS'ni chetlab o'tib xavfsiz boshqaradi.
 alter table public.owners enable row level security;
@@ -119,6 +140,7 @@ alter table public.bot_users enable row level security;
 alter table public.payments enable row level security;
 alter table public.bot_requests enable row level security;
 alter table public.app_settings enable row level security;
+alter table public.user_states enable row level security;
 
 -- Anon va authenticated rollarga to'g'ridan-to'g'ri ruxsat berilmaydi (faqat backend service_role)
 revoke all on public.owners from anon, authenticated;
@@ -128,5 +150,6 @@ revoke all on public.bot_users from anon, authenticated;
 revoke all on public.payments from anon, authenticated;
 revoke all on public.bot_requests from anon, authenticated;
 revoke all on public.app_settings from anon, authenticated;
+revoke all on public.user_states from anon, authenticated;
 
 notify pgrst, 'reload schema';

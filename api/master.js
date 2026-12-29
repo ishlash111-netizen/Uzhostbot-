@@ -1,11 +1,13 @@
 import { getSupabase } from '../lib/supabase.js';
-import { safeEqual } from '../lib/crypto.js';
+import { decryptToken, encryptToken, generateWebhookSecret, safeEqual } from '../lib/crypto.js';
 import { getAdminTgIds, isAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
 import { calculateExtendedExpiry, formatMoney, getEffectivePlan, getPlanConfig } from '../lib/plans.js';
+import { generateBotConfig, isGroqConfigured } from '../lib/groq.js';
 import {
   answerCallbackQuery,
   callTelegram,
   copyMessage,
+  deleteWebhook,
   editMessageCaption,
   editMessageText,
   escapeHtml,
@@ -15,6 +17,53 @@ import {
   sendPhoto,
   setWebhook,
 } from '../lib/telegram.js';
+
+const BOT_TOKEN_REGEX = /^\d{6,14}:[A-Za-z0-9_-]{30,50}$/;
+
+async function getUserState(supabase, chatId) {
+  try {
+    const { data, error } = await supabase
+      .from('user_states')
+      .select('chat_id, step, selected_bot_id')
+      .eq('chat_id', Number(chatId))
+      .maybeSingle();
+    if (error) return { step: 'idle', selected_bot_id: null, missingTable: true };
+    return data || { step: 'idle', selected_bot_id: null, missingTable: false };
+  } catch {
+    return { step: 'idle', selected_bot_id: null, missingTable: true };
+  }
+}
+
+async function setUserState(supabase, chatId, step, selectedBotId = null) {
+  const { error } = await supabase.from('user_states').upsert(
+    {
+      chat_id: Number(chatId),
+      step,
+      selected_bot_id: selectedBotId,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: 'chat_id' }
+  );
+  if (error) {
+    console.error('setUserState error:', error.message);
+    return false;
+  }
+  return true;
+}
+
+async function resetUserState(supabase, chatId) {
+  await supabase
+    .from('user_states')
+    .upsert(
+      {
+        chat_id: Number(chatId),
+        step: 'idle',
+        selected_bot_id: null,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'chat_id' }
+    );
+}
 
 function getAppUrl() {
   const raw = String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim();
@@ -118,6 +167,7 @@ export default async function handler(req, res) {
         encryption_key: /^[0-9a-fA-F]{64}$/.test(String(process.env.ENCRYPTION_KEY || '').trim()),
         app_url: Boolean(rawAppUrl),
         app_url_valid: /^https:\/\//i.test(getAppUrl()),
+        groq_ai: isGroqConfigured(),
         database_ok: dbCheck.ok,
       },
       database_error: dbCheck.ok ? null : dbCheck.error,
@@ -485,8 +535,12 @@ export default async function handler(req, res) {
 
       const inlineRows = [
         [
+          { text: '➕ Bot ulash', callback_data: 'mb:connect' },
+          { text: '🤖 Mening botlarim', callback_data: 'mb:my_bots' },
+        ],
+        [
           {
-            text: '🚀 BotHost Uz — Ochish',
+            text: '🚀 UzHosting — Ochish',
             web_app: { url: appUrl },
           },
         ],
@@ -501,19 +555,42 @@ export default async function handler(req, res) {
         ]);
       }
 
+      await resetUserState(supabase, chatId).catch(() => {});
+
       await sendMessage(
         token,
         chatId,
         [
           `👋 <b>Salom, ${escapeHtml(fullName)}!</b>`,
           "",
-          "<blockquote>⚡ <b>BotHost Uz imkoniyatlari:</b>\n🤖 Tezkor Bot Konstruktori\n📁 Tayyor bot faylini (.py/.js/.zip) joylash\n📢 Obunachilarga ommaviy rassilka\n💳 Qulay va avtomatik to'lov tizimi</blockquote>",
+          "<blockquote>⚡ <b>UzHosting imkoniyatlari:</b>\n🤖 Tezkor Bot Konstruktori (24/7)\n✨ Groq AI bilan avtomatik sozlash\n📁 Tayyor bot faylini (.py/.js/.zip) joylash\n📢 Obunachilarga ommaviy rassilka\n💳 Avtomatik to'lov tizimi</blockquote>",
           "",
-          "👇 Boshlash uchun quyidagi tugmani bosing:",
+          "👇 Boshlash uchun quyidagi tugmalardan foydalaning:",
         ].join('\n'),
         {
           reply_markup: {
             inline_keyboard: inlineRows,
+          },
+        }
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    // /cancel buyrug'i — kutilayotgan holatni bekor qilish
+    if (/^\/cancel(@\w+)?(\s|$)/i.test(text)) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(
+        token,
+        chatId,
+        "✅ Joriy amal bekor qilindi.",
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: '➕ Bot ulash', callback_data: 'mb:connect' },
+                { text: '🤖 Mening botlarim', callback_data: 'mb:my_bots' },
+              ],
+            ],
           },
         }
       );
@@ -527,6 +604,17 @@ export default async function handler(req, res) {
         replyTo.from?.is_bot
     );
     const isSupportCommand = /^\/support(@\w+)?(\s|$)/i.test(text);
+
+    // Ko'p bosqichli konstruktor holatlari (matn yuborilganda, support javob bo'lmasa)
+    if (text && !text.startsWith('/') && !isReplyToSupport) {
+      const state = await getUserState(supabase, chatId);
+      if (state.step && state.step !== 'idle') {
+        const handled = await handleStatefulMessage(token, supabase, owner, senderId, chatId, text, state);
+        if (handled) {
+          return sendJson(res, 200, { ok: true });
+        }
+      }
+    }
     const hasPhoto = Boolean(message.photo && message.photo.length > 0);
     const hasDoc = Boolean(message.document && message.document.file_id);
     const hasOtherMedia = Boolean(
@@ -713,6 +801,12 @@ async function handleCallbackQuery(token, supabase, query) {
   const chatId = query.message?.chat?.id;
   const messageId = query.message?.message_id;
 
+  // Foydalanuvchi konstruktor tugmalari (mb:*)
+  if (data.startsWith('mb:')) {
+    await handleBuilderCallback(token, supabase, query, fromId, chatId, messageId, data);
+    return;
+  }
+
   if (!isAdminTgId(fromId)) {
     await answerCallbackQuery(token, query.id, "🔒 Sizda ruxsat yo'q", true);
     return;
@@ -843,4 +937,611 @@ async function handleCallbackQuery(token, supabase, query) {
 
     await answerCallbackQuery(token, query.id, "❌ To'lov rad etildi");
   }
+}
+
+async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, messageId = null) {
+  const { data: bot } = await supabase
+    .from('bots')
+    .select('id, owner_tg_id, bot_username, bot_name, start_text, is_active, created_at')
+    .eq('id', botId)
+    .eq('owner_tg_id', ownerTgId)
+    .maybeSingle();
+
+  if (!bot) {
+    await sendMessage(token, chatId, "⚠️ Bot topilmadi yoki sizga tegishli emas.");
+    return;
+  }
+
+  // AI ustunlarini xavfsiz o'qish (migratsiya hali ishlatilmagan bo'lsa ham yiqilmasin)
+  let aiEnabled = false;
+  let aiPrompt = '';
+  const { data: aiRow, error: aiErr } = await supabase
+    .from('bots')
+    .select('ai_enabled, ai_prompt')
+    .eq('id', bot.id)
+    .maybeSingle();
+  if (!aiErr && aiRow) {
+    aiEnabled = Boolean(aiRow.ai_enabled);
+    aiPrompt = String(aiRow.ai_prompt || '');
+  }
+
+  const [{ count: usersCount }, { count: buttonsCount }] = await Promise.all([
+    supabase.from('bot_users').select('id', { count: 'exact', head: true }).eq('bot_id', bot.id),
+    supabase.from('buttons').select('id', { count: 'exact', head: true }).eq('bot_id', bot.id),
+  ]);
+
+  const statusText = bot.is_active ? '🟢 Faol (24/7)' : "⏸ To'xtatilgan";
+  const aiStatus = aiEnabled ? 'YOQIQ' : "O'CHIQ";
+  const promptPreview = aiPrompt
+    ? `\n🧠 <i>AI yo'riqnoma:</i> ${escapeHtml(aiPrompt.slice(0, 80))}${aiPrompt.length > 80 ? '…' : ''}`
+    : '';
+
+  const text = [
+    `🤖 <b>@${escapeHtml(bot.bot_username)}</b>`,
+    "",
+    `📡 Holat: <b>${statusText}</b>`,
+    `👥 Obunachilar: <b>${usersCount || 0}</b>`,
+    `🔘 Tugmalar: <b>${buttonsCount || 0}</b>`,
+    `🤖 AI yordamchi: <b>${aiStatus}</b>${promptPreview}`,
+    "",
+    "👇 Boshqarish uchun amalni tanlang:",
+  ].join('\n');
+
+  const replyMarkup = {
+    inline_keyboard: [
+      [{ text: "✏️ /start matnini o'zgartirish", callback_data: `mb:start:${bot.id}` }],
+      [{ text: "🔘 Tugma qo'shish", callback_data: `mb:addbtn:${bot.id}` }],
+      [{ text: `🤖 AI yordamchi: ${aiStatus}`, callback_data: `mb:aitoggle:${bot.id}` }],
+      [{ text: "✨ AI bilan avtomatik sozlash", callback_data: `mb:aisetup:${bot.id}` }],
+      [{ text: "🧠 AI yo'riqnomasi (prompt)", callback_data: `mb:aiprompt:${bot.id}` }],
+      [
+        {
+          text: bot.is_active ? "⏸ To'xtatish" : '▶️ Yoqish',
+          callback_data: `mb:toggle:${bot.id}`,
+        },
+        { text: "🗑 Botni o'chirish", callback_data: `mb:delconfirm:${bot.id}` },
+      ],
+      [{ text: '⬅️ Mening botlarim', callback_data: 'mb:my_bots' }],
+    ],
+  };
+
+  if (messageId) {
+    const edited = await editMessageText(token, chatId, messageId, text, { reply_markup: replyMarkup });
+    if (edited?.ok) return;
+  }
+  await sendMessage(token, chatId, text, { reply_markup: replyMarkup });
+}
+
+async function handleBuilderCallback(token, supabase, query, fromId, chatId, messageId, data) {
+  const cancelMarkup = {
+    inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'mb:cancel' }]],
+  };
+
+  if (data === 'mb:cancel') {
+    await resetUserState(supabase, chatId).catch(() => {});
+    await answerCallbackQuery(token, query.id, 'Bekor qilindi');
+    await sendMessage(token, chatId, '✅ Amal bekor qilindi.', {
+      reply_markup: {
+        inline_keyboard: [
+          [
+            { text: '➕ Bot ulash', callback_data: 'mb:connect' },
+            { text: '🤖 Mening botlarim', callback_data: 'mb:my_bots' },
+          ],
+        ],
+      },
+    });
+    return;
+  }
+
+  if (data === 'mb:connect') {
+    const ok = await setUserState(supabase, chatId, 'awaiting_token', null);
+    await answerCallbackQuery(token, query.id);
+    if (!ok) {
+      await sendMessage(
+        token,
+        chatId,
+        "⚠️ Baza migratsiyasi (<code>supabase_ai_migration.sql</code>) hali bajarilmagan. Hozircha Mini App orqali bot ulashingiz mumkin.",
+        {
+          reply_markup: {
+            inline_keyboard: [[{ text: '🚀 UzHosting — Ochish', web_app: { url: getAppUrl() } }]],
+          },
+        }
+      );
+      return;
+    }
+    await sendMessage(
+      token,
+      chatId,
+      [
+        "➕ <b>Yangi bot ulash</b>",
+        "",
+        "@BotFather dan olingan bot tokenini shu yerga yuboring.",
+        "Masalan: <code>1234567890:AAH...</code>",
+        "",
+        "🔒 Token AES-256-GCM bilan shifrlanib saqlanadi.",
+      ].join('\n'),
+      { reply_markup: cancelMarkup }
+    );
+    return;
+  }
+
+  if (data === 'mb:my_bots') {
+    await resetUserState(supabase, chatId).catch(() => {});
+    await answerCallbackQuery(token, query.id);
+    const { data: bots } = await supabase
+      .from('bots')
+      .select('id, bot_username, is_active')
+      .eq('owner_tg_id', fromId)
+      .order('created_at', { ascending: false });
+
+    if (!bots || bots.length === 0) {
+      await sendMessage(
+        token,
+        chatId,
+        "🤖 Sizda hozircha ulangan botlar yo'q.\n\nBirinchi botingizni 10 soniyada ulash uchun pastdagi tugmani bosing:",
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '➕ Bot ulash', callback_data: 'mb:connect' }],
+              [{ text: '🚀 UzHosting — Ochish', web_app: { url: getAppUrl() } }],
+            ],
+          },
+        }
+      );
+      return;
+    }
+
+    const rows = bots.map((b) => [
+      {
+        text: `${b.is_active ? '🟢' : '⏸'} @${b.bot_username}`,
+        callback_data: `mb:bot:${b.id}`,
+      },
+    ]);
+    rows.push([{ text: '➕ Yangi bot ulash', callback_data: 'mb:connect' }]);
+
+    const text = "🤖 <b>Mening botlarim</b>\n\nBoshqarish uchun botni tanlang:";
+    if (messageId) {
+      const edited = await editMessageText(token, chatId, messageId, text, {
+        reply_markup: { inline_keyboard: rows },
+      });
+      if (edited?.ok) return;
+    }
+    await sendMessage(token, chatId, text, { reply_markup: { inline_keyboard: rows } });
+    return;
+  }
+
+  const parts = data.split(':');
+  const action = parts[1];
+  const botId = parts[2];
+  if (!botId) {
+    await answerCallbackQuery(token, query.id, "Noma'lum buyruq");
+    return;
+  }
+
+  const { data: bot } = await supabase
+    .from('bots')
+    .select('id, owner_tg_id, bot_username, is_active, encrypted_token')
+    .eq('id', botId)
+    .eq('owner_tg_id', fromId)
+    .maybeSingle();
+
+  if (!bot) {
+    await answerCallbackQuery(token, query.id, '⚠️ Bot topilmadi', true);
+    return;
+  }
+
+  if (action === 'bot') {
+    await answerCallbackQuery(token, query.id);
+    await renderBotPanel(token, supabase, chatId, bot.id, fromId, messageId);
+    return;
+  }
+
+  if (action === 'start') {
+    await setUserState(supabase, chatId, 'awaiting_start_text', bot.id);
+    await answerCallbackQuery(token, query.id);
+    await sendMessage(
+      token,
+      chatId,
+      `✏️ <b>@${escapeHtml(bot.bot_username)}</b> uchun yangi <code>/start</code> xabar matnini yuboring:`,
+      { reply_markup: cancelMarkup }
+    );
+    return;
+  }
+
+  if (action === 'addbtn') {
+    await setUserState(supabase, chatId, 'awaiting_button', bot.id);
+    await answerCallbackQuery(token, query.id);
+    await sendMessage(
+      token,
+      chatId,
+      [
+        `🔘 <b>@${escapeHtml(bot.bot_username)}</b> ga yangi tugma qo'shish`,
+        "",
+        "Xabarni quyidagi formatda yuboring:",
+        "<code>Tugma nomi | Javob matni</code>",
+        "",
+        "Masalan:",
+        "<code>💰 Narxlar | Bizda narxlar 20 000 so'mdan boshlanadi.</code>",
+      ].join('\n'),
+      { reply_markup: cancelMarkup }
+    );
+    return;
+  }
+
+  if (action === 'aitoggle') {
+    const { data: aiRow, error: readErr } = await supabase
+      .from('bots')
+      .select('ai_enabled')
+      .eq('id', bot.id)
+      .maybeSingle();
+
+    if (readErr) {
+      await answerCallbackQuery(
+        token,
+        query.id,
+        '⚠️ Avval Supabase SQL migration (supabase_ai_migration.sql) ni ishga tushiring',
+        true
+      );
+      return;
+    }
+
+    const nextEnabled = !Boolean(aiRow?.ai_enabled);
+    await supabase.from('bots').update({ ai_enabled: nextEnabled }).eq('id', bot.id);
+    await answerCallbackQuery(
+      token,
+      query.id,
+      nextEnabled ? '🤖 AI yordamchi yoqildi!' : "🤖 AI yordamchi o'chirildi"
+    );
+    await renderBotPanel(token, supabase, chatId, bot.id, fromId, messageId);
+    return;
+  }
+
+  if (action === 'aisetup') {
+    if (!isGroqConfigured()) {
+      await answerCallbackQuery(token, query.id, '⚠️ GROQ_API_KEY hali Vercelda sozlanmagan', true);
+      return;
+    }
+    await setUserState(supabase, chatId, 'awaiting_ai_setup', bot.id);
+    await answerCallbackQuery(token, query.id);
+    await sendMessage(
+      token,
+      chatId,
+      [
+        `✨ <b>AI bilan avtomatik sozlash — @${escapeHtml(bot.bot_username)}</b>`,
+        "",
+        "Biznesingiz yoki loyihangiz haqida <b>1 ta qisqa gap</b> yozing.",
+        "Groq AI sizga <code>/start</code> matni, tugmalar va AI yo'riqnomani avtomatik yaratadi!",
+        "",
+        "Masalan: <i>\"Toshkentda gullar yetkazib berish do'koni, 24/7 ishlaymiz, narxlar 100 ming so'mdan.\"</i>",
+      ].join('\n'),
+      { reply_markup: cancelMarkup }
+    );
+    return;
+  }
+
+  if (action === 'aiprompt') {
+    await setUserState(supabase, chatId, 'awaiting_ai_prompt', bot.id);
+    await answerCallbackQuery(token, query.id);
+    await sendMessage(
+      token,
+      chatId,
+      [
+        `🧠 <b>AI yo'riqnomasi — @${escapeHtml(bot.bot_username)}</b>`,
+        "",
+        "AI yordamchi foydalanuvchilarga qanday javob berishini yozing (kompaniya haqida, narxlar, manzil, ish vaqti va h.k.):",
+      ].join('\n'),
+      { reply_markup: cancelMarkup }
+    );
+    return;
+  }
+
+  if (action === 'toggle') {
+    const nextActive = !Boolean(bot.is_active);
+    await supabase.from('bots').update({ is_active: nextActive }).eq('id', bot.id);
+    await answerCallbackQuery(token, query.id, nextActive ? '▶️ Bot yoqildi' : "⏸ Bot to'xtatildi");
+    await renderBotPanel(token, supabase, chatId, bot.id, fromId, messageId);
+    return;
+  }
+
+  if (action === 'delconfirm') {
+    await answerCallbackQuery(token, query.id);
+    await editMessageText(
+      token,
+      chatId,
+      messageId,
+      `🗑 <b>@${escapeHtml(bot.bot_username)}</b> botini rostdan ham o'chirmoqchimisiz?\n\nWebhook uziladi va barcha tugmalar o'chiriladi.`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: "✅ Ha, o'chirish", callback_data: `mb:del:${bot.id}` },
+              { text: '❌ Bekor qilish', callback_data: `mb:bot:${bot.id}` },
+            ],
+          ],
+        },
+      }
+    );
+    return;
+  }
+
+  if (action === 'del') {
+    try {
+      await deleteWebhook(decryptToken(bot.encrypted_token));
+    } catch {
+      // ignore webhook error on delete
+    }
+    await supabase.from('bots').delete().eq('id', bot.id).eq('owner_tg_id', fromId);
+    await answerCallbackQuery(token, query.id, "🗑 Bot o'chirildi");
+    await editMessageText(
+      token,
+      chatId,
+      messageId,
+      `🗑 <b>@${escapeHtml(bot.bot_username)}</b> muvaffaqiyatli o'chirildi.`,
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: '🤖 Mening botlarim', callback_data: 'mb:my_bots' },
+              { text: '➕ Yangi bot ulash', callback_data: 'mb:connect' },
+            ],
+          ],
+        },
+      }
+    );
+  }
+}
+
+async function handleStatefulMessage(token, supabase, owner, senderId, chatId, text, state) {
+  const step = state.step;
+  const botId = state.selected_bot_id;
+
+  if (step === 'awaiting_token') {
+    const rawToken = text.trim();
+    if (!BOT_TOKEN_REGEX.test(rawToken)) {
+      await sendMessage(
+        token,
+        chatId,
+        "⚠️ Token formati noto'g'ri. @BotFather bergan tokenni kiriting (masalan: <code>1234567890:AAH...</code>).",
+        { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'mb:cancel' }]] } }
+      );
+      return true;
+    }
+
+    if (!owner?.is_registered) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, "⚠️ Avval telefon raqamingiz bilan ro'yxatdan o'ting (/start).");
+      return true;
+    }
+
+    const effective = getEffectivePlan(owner);
+    if (effective.isExpired) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(
+        token,
+        chatId,
+        "⏳ Sinov muddati tugagan. Bot ulash uchun Mini App'dan tarif tanlang.",
+        { reply_markup: { inline_keyboard: [[{ text: '💎 Tariflar', web_app: { url: getAppUrl() } }]] } }
+      );
+      return true;
+    }
+
+    if (rawToken === token) {
+      await sendMessage(token, chatId, "⚠️ Asosiy platforma botini ulab bo'lmaydi. Boshqa bot tokenini yuboring.");
+      return true;
+    }
+
+    const { count: currentCount } = await supabase
+      .from('bots')
+      .select('id', { count: 'exact', head: true })
+      .eq('owner_tg_id', senderId);
+
+    if ((currentCount || 0) >= effective.config.maxBots) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(
+        token,
+        chatId,
+        `⚠️ Joriy tarifingiz limiti: <b>${effective.config.maxBots} ta bot</b>. Ko'proq bot ulash uchun tarifni yangilang.`,
+        { reply_markup: { inline_keyboard: [[{ text: '💎 Tariflar', web_app: { url: getAppUrl() } }]] } }
+      );
+      return true;
+    }
+
+    const meRes = await getMe(rawToken);
+    if (!meRes?.ok || !meRes.result?.username) {
+      await sendMessage(token, chatId, "❌ Token yaroqsiz yoki Telegram bilan bog'lanib bo'lmadi. Tekshirib qayta yuboring.");
+      return true;
+    }
+
+    const botUsername = meRes.result.username;
+    const botName = meRes.result.first_name || botUsername;
+
+    const { data: existingBot } = await supabase
+      .from('bots')
+      .select('id')
+      .ilike('bot_username', botUsername)
+      .maybeSingle();
+
+    if (existingBot) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, `⚠️ <b>@${escapeHtml(botUsername)}</b> allaqachon platformaga ulangan.`);
+      return true;
+    }
+
+    let encryptedToken;
+    try {
+      encryptedToken = encryptToken(rawToken);
+    } catch {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, "❌ Server shifrlash kalitida xatolik yuz berdi.");
+      return true;
+    }
+
+    const webhookSecret = generateWebhookSecret();
+    const { data: inserted, error: insErr } = await supabase
+      .from('bots')
+      .insert({
+        owner_tg_id: senderId,
+        bot_username: botUsername,
+        bot_name: botName,
+        encrypted_token: encryptedToken,
+        webhook_secret: webhookSecret,
+        start_text: 'Assalomu alaykum! Botimizga xush kelibsiz.',
+        is_active: true,
+      })
+      .select('id, bot_username')
+      .single();
+
+    if (insErr || !inserted) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, '❌ Botni bazaga saqlashda xatolik yuz berdi.');
+      return true;
+    }
+
+    const webhookUrl = `${getAppUrl()}/api/bot/${inserted.id}`;
+    const hookRes = await setWebhook(rawToken, webhookUrl, webhookSecret);
+    if (!hookRes?.ok) {
+      await supabase.from('bots').delete().eq('id', inserted.id);
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, `❌ Webhook ulanmadi: ${escapeHtml(hookRes?.description || 'xatolik')}`);
+      return true;
+    }
+
+    await resetUserState(supabase, chatId).catch(() => {});
+    await sendBotSticker(token, chatId, 'success');
+    await sendMessage(
+      token,
+      chatId,
+      `🎉 <b>@${escapeHtml(inserted.bot_username)} 24/7 rejimda ishga tushdi!</b>\n\nEndi uni pastdagi tugma orqali sozlashingiz yoki ✨ AI bilan avtomatik tayyorlashingiz mumkin:`,
+      {
+        reply_markup: {
+          inline_keyboard: [[{ text: `⚙️ @${inserted.bot_username} ni boshqarish`, callback_data: `mb:bot:${inserted.id}` }]],
+        },
+      }
+    );
+    return true;
+  }
+
+  if (!botId) {
+    await resetUserState(supabase, chatId).catch(() => {});
+    return false;
+  }
+
+  if (step === 'awaiting_start_text') {
+    const newStart = text.trim().slice(0, 2000);
+    await supabase.from('bots').update({ start_text: newStart }).eq('id', botId).eq('owner_tg_id', senderId);
+    await resetUserState(supabase, chatId).catch(() => {});
+    await sendMessage(token, chatId, '✅ <b>/start matni muvaffaqiyatli yangilandi!</b>');
+    await renderBotPanel(token, supabase, chatId, botId, senderId);
+    return true;
+  }
+
+  if (step === 'awaiting_button') {
+    const sepIdx = text.indexOf('|');
+    if (sepIdx === -1) {
+      await sendMessage(
+        token,
+        chatId,
+        "⚠️ Format noto'g'ri! Iltimos, <code>|</code> belgisi bilan ajrating:\n<code>Tugma nomi | Javob matni</code>",
+        { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'mb:cancel' }]] } }
+      );
+      return true;
+    }
+    const label = text.slice(0, sepIdx).trim().slice(0, 64);
+    const replyText = text.slice(sepIdx + 1).trim().slice(0, 3000);
+    if (!label || !replyText) {
+      await sendMessage(token, chatId, "⚠️ Tugma nomi ham, javob matni ham bo'sh bo'lmasligi kerak.");
+      return true;
+    }
+
+    const effective = getEffectivePlan(owner);
+    const { count } = await supabase.from('buttons').select('id', { count: 'exact', head: true }).eq('bot_id', botId);
+    if ((count || 0) >= effective.config.maxButtons) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, `⚠️ Joriy tarifingizda tugmalar limiti: ${effective.config.maxButtons} ta.`);
+      return true;
+    }
+
+    await supabase.from('buttons').insert({
+      bot_id: botId,
+      label,
+      reply_text: replyText,
+      sort_order: count || 0,
+    });
+    await resetUserState(supabase, chatId).catch(() => {});
+    await sendMessage(token, chatId, `✅ Tugma qo'shildi: <b>${escapeHtml(label)}</b>`);
+    await renderBotPanel(token, supabase, chatId, botId, senderId);
+    return true;
+  }
+
+  if (step === 'awaiting_ai_prompt') {
+    const prompt = text.trim().slice(0, 2500);
+    const { error } = await supabase
+      .from('bots')
+      .update({ ai_prompt: prompt, ai_enabled: true })
+      .eq('id', botId)
+      .eq('owner_tg_id', senderId);
+
+    await resetUserState(supabase, chatId).catch(() => {});
+    if (error) {
+      await sendMessage(token, chatId, '⚠️ Avval Supabase SQL migration (<code>supabase_ai_migration.sql</code>) ni ishga tushiring.');
+      return true;
+    }
+    await sendMessage(token, chatId, "✅ <b>AI yo'riqnoma saqlandi va AI yordamchi yoqildi!</b>");
+    await renderBotPanel(token, supabase, chatId, botId, senderId);
+    return true;
+  }
+
+  if (step === 'awaiting_ai_setup') {
+    await sendMessage(token, chatId, '✨ <i>Groq AI botingizni sozlamoqda, bir necha soniya kuting...</i>');
+    try {
+      const cfg = await generateBotConfig(text);
+      await supabase
+        .from('bots')
+        .update({
+          start_text: cfg.start_text,
+          ai_prompt: cfg.ai_prompt,
+          ai_enabled: true,
+        })
+        .eq('id', botId)
+        .eq('owner_tg_id', senderId);
+
+      const effective = getEffectivePlan(owner);
+      const allowedBtns = cfg.buttons.slice(0, effective.config.maxButtons);
+      if (allowedBtns.length > 0) {
+        await supabase.from('buttons').delete().eq('bot_id', botId);
+        await supabase.from('buttons').insert(
+          allowedBtns.map((b, i) => ({
+            bot_id: botId,
+            label: b.label,
+            reply_text: b.reply_text,
+            sort_order: i,
+          }))
+        );
+      }
+
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendBotSticker(token, chatId, 'success');
+      await sendMessage(
+        token,
+        chatId,
+        [
+          '🎉 <b>AI botingizni muvaffaqiyatli sozladi!</b>',
+          '',
+          `🔘 Qo'shilgan tugmalar: <b>${allowedBtns.length} ta</b>`,
+          '🤖 AI yordamchi: <b>YOQIQ</b>',
+        ].join('\n')
+      );
+      await renderBotPanel(token, supabase, chatId, botId, senderId);
+    } catch (err) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(
+        token,
+        chatId,
+        `❌ AI sozlashda xatolik: ${escapeHtml(err instanceof Error ? err.message : 'xatolik')}`
+      );
+    }
+    return true;
+  }
+
+  return false;
 }

@@ -40,10 +40,15 @@ Multi-tenant Telegram Bot Hosting / Konstruktor + Telegram Mini App (Vercel + Su
    - `SUPABASE_SERVICE_ROLE_KEY`
    - `ENCRYPTION_KEY` (64 ta hex belgi = 32 bayt)
    - `MASTER_WEBHOOK_SECRET` (uzun tasodifiy satr)
+   - `GROQ_API_KEY` (ixtiyoriy — Groq AI yordamchi va avtomatik bot sozlash uchun)
+   - `GROQ_MODEL` (`llama-3.3-70b-versatile`)
+   - `ADMIN_TG_ID_2` (ixtiyoriy — ikkinchi admin Telegram ID)
    - `SMS_SECRET` (uzun tasodifiy satr)
    - `ALLOWED_SMS_SENDERS` (`Humocard,Uzcard,Click,Payme,8800,3700`)
    - `PAYMENT_CARD`
 3. **Deploy** tugmasini bosing.
+
+> **AI & Konstruktor migratsiyasi:** Agar loyiha oldin yaratilgan Supabase bazasida ishlayotgan bo'lsa, Supabase → **SQL Editor** bo'limida `supabase_ai_migration.sql` faylini bir marta **Run** qiling (`bots.ai_enabled`, `bots.ai_prompt` va `user_states` jadvali qo'shiladi).
 
 > **Eslatma (Vercel Hobby):** Bepul rejada Serverless Function request body hajmi ~4.5 MB bilan cheklangan. 15 MB fayl yuklash to'liq ishlashi uchun Pro reja yoki Telegram bot orqali fayl yuborish variantidan foydalanish mumkin.
 
