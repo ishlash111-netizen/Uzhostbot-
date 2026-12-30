@@ -19,6 +19,7 @@ import { BotDetailScreen } from './components/BotDetailScreen';
 import { PlansScreen } from './components/PlansScreen';
 import { ProfileScreen } from './components/ProfileScreen';
 import { AdminPage } from './components/AdminPage';
+import { BotMiniAppView } from './components/BotMiniAppView';
 import { Toast, type ToastMessage } from './components/Toast';
 
 const PREVIEW_USER: UserProfile = {
@@ -145,6 +146,12 @@ export default function App() {
     }
     loadAppData();
   }, [pathname, loadAppData]);
+
+  // /b/<botId> — har bir ulangan botning o'z Telegram Mini Ilovasi (ochiq, tokensiz)
+  const botMiniAppMatch = pathname.match(/^\/b\/([0-9a-f-]{36})(?:\/|$)/i);
+  if (botMiniAppMatch) {
+    return <BotMiniAppView botId={botMiniAppMatch[1]} />;
+  }
 
   // /admin alohida route — begona foydalanuvchi uchun yopiq ekran
   if (pathname.startsWith('/admin')) {

@@ -17,10 +17,19 @@ import {
   Check,
   Sparkles,
   Brain,
+  Download,
+  Smartphone,
 } from 'lucide-react';
 import type { BotButton, BotItem, UserProfile } from '../types';
 import { api, ApiError } from '../lib/api';
-import { hapticError, hapticLight, hapticSuccess, openTelegramBotLink } from '../lib/telegram';
+import {
+  getInitData,
+  getTelegramWebApp,
+  hapticError,
+  hapticLight,
+  hapticSuccess,
+  openTelegramBotLink,
+} from '../lib/telegram';
 
 interface BotDetailScreenProps {
   bot: BotItem;
@@ -73,6 +82,52 @@ export function BotDetailScreen({
   const [aiDescription, setAiDescription] = useState('');
   const [savingAi, setSavingAi] = useState(false);
   const [runningAiSetup, setRunningAiSetup] = useState(false);
+  const [downloadingPy, setDownloadingPy] = useState(false);
+
+  const handleOpenBotMiniApp = () => {
+    hapticLight();
+    const url = `${window.location.origin}/b/${bot.id}`;
+    const tg = getTelegramWebApp();
+    if (tg?.openTelegramLink && /^https:\/\/t\.me\//i.test(url)) {
+      tg.openTelegramLink(url);
+    } else {
+      window.location.href = url;
+    }
+  };
+
+  const handleDownloadAiogram = async () => {
+    if (isPreview) {
+      onToast('error', "aiogram kodini yuklab olish uchun Telegram Mini App ichida oching.");
+      return;
+    }
+    hapticLight();
+    setDownloadingPy(true);
+    try {
+      const res = await fetch(`/api/app/export-aiogram?bot_id=${encodeURIComponent(bot.id)}`, {
+        headers: { 'X-Telegram-Init-Data': getInitData() },
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json?.error || "Kodni yuklab bo'lmadi");
+      }
+      const blob = await res.blob();
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = dlUrl;
+      a.download = `${bot.bot_username}_aiogram_bot.py`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(dlUrl);
+      hapticSuccess();
+      onToast('success', `${bot.bot_username}_aiogram_bot.py yuklab olindi!`);
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof Error ? err.message : "aiogram kodini yuklab bo'lmadi.");
+    } finally {
+      setDownloadingPy(false);
+    }
+  };
 
   useEffect(() => {
     setStartText(bot.start_text ?? '');
@@ -414,6 +469,31 @@ export function BotDetailScreen({
             )}
           </button>
         </form>
+      </section>
+
+      {/* Mini App & aiogram Export Row */}
+      <section className="grid grid-cols-2 gap-3" aria-label="Mini ilova va aiogram kodi">
+        <button
+          type="button"
+          onClick={handleOpenBotMiniApp}
+          className="h-11 px-3 rounded-[16px] liquid-glass-card text-[#0050CB] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 mac-press"
+        >
+          <Smartphone className="w-4 h-4 shrink-0" />
+          <span className="truncate">Mini Ilovani ochish</span>
+        </button>
+        <button
+          type="button"
+          disabled={downloadingPy}
+          onClick={handleDownloadAiogram}
+          className="h-11 px-3 rounded-[16px] liquid-glass-card text-[#191B24] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60 mac-press"
+        >
+          {downloadingPy ? (
+            <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+          ) : (
+            <Download className="w-4 h-4 shrink-0" />
+          )}
+          <span className="truncate">aiogram (.py)</span>
+        </button>
       </section>
 
       {/* Action Cards */}

@@ -32,6 +32,7 @@ create table if not exists public.bots (
   start_text text not null default 'Assalomu alaykum! Botimizga xush kelibsiz.',
   ai_enabled boolean not null default false,
   ai_prompt text not null default '',
+  miniapp_config jsonb,
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );

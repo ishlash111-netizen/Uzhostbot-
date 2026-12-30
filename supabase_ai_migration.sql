@@ -5,7 +5,8 @@
 -- 1. bots jadvaliga Groq AI ustunlarini qo'shish
 alter table public.bots
   add column if not exists ai_enabled boolean not null default false,
-  add column if not exists ai_prompt text not null default '';
+  add column if not exists ai_prompt text not null default '',
+  add column if not exists miniapp_config jsonb;
 
 -- 2. Master Bot ko'p bosqichli suhbat holatlari (serverless xotirasi)
 create table if not exists public.user_states (

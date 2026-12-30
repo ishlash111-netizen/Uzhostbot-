@@ -56,10 +56,21 @@ export const api = {
 
   getBots: () => requestJson<{ bots: BotItem[] }>('/api/app/bots'),
 
-  createBot: (token: string, startText: string) =>
-    requestJson<{ bot: BotItem }>('/api/app/bots', {
+  createBot: (token: string, startText: string, aiDescription?: string) =>
+    requestJson<{
+      bot: BotItem;
+      ai_setup?: {
+        status: 'skipped' | 'done' | 'partial' | 'not_configured' | 'failed';
+        buttons_count: number;
+        error: string | null;
+      };
+    }>('/api/app/bots', {
       method: 'POST',
-      body: JSON.stringify({ token, start_text: startText }),
+      body: JSON.stringify({
+        token,
+        start_text: startText,
+        ai_description: aiDescription?.trim() || undefined,
+      }),
     }),
 
   updateBot: (

@@ -3,6 +3,7 @@ import { decryptToken, encryptToken, generateWebhookSecret, safeEqual } from '..
 import { getAdminTgIds, isAdminTgId, parseJsonBody, sendJson } from '../lib/auth.js';
 import { calculateExtendedExpiry, formatMoney, getEffectivePlan, getPlanConfig } from '../lib/plans.js';
 import { generateBotConfig, isGroqConfigured } from '../lib/groq.js';
+import { generateAiogramBotPy } from '../lib/aiogramGen.js';
 import {
   answerCallbackQuery,
   callTelegram,
@@ -13,6 +14,7 @@ import {
   escapeHtml,
   getMe,
   sendBotSticker,
+  sendDocumentBuffer,
   sendMessage,
   sendPhoto,
   setWebhook,
@@ -1012,13 +1014,16 @@ async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, message
     "👇 Boshqarish uchun amalni tanlang:",
   ].join('\n');
 
+  const miniAppUrl = `${getAppUrl()}/b/${bot.id}`;
   const replyMarkup = {
     inline_keyboard: [
+      [{ text: '📱 Mini Ilovani ochish', web_app: { url: miniAppUrl } }],
       [{ text: "✏️ /start matnini o'zgartirish", callback_data: `mb:start:${bot.id}` }],
       [{ text: "🔘 Tugma qo'shish", callback_data: `mb:addbtn:${bot.id}` }],
       [{ text: `🤖 AI yordamchi: ${aiStatus}`, callback_data: `mb:aitoggle:${bot.id}` }],
       [{ text: "✨ AI bilan qayta sozlash", callback_data: `mb:aisetup:${bot.id}` }],
       [{ text: "🧠 AI yo'riqnomasi (prompt)", callback_data: `mb:aiprompt:${bot.id}` }],
+      [{ text: '🐍 aiogram kodi (.py)', callback_data: `mb:aiogram:${bot.id}` }],
       [
         {
           text: bot.is_active ? "⏸ To'xtatish" : '▶️ Yoqish',
@@ -1163,6 +1168,55 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
       await answerCallbackQuery(token, query.id);
     }
     await renderBotPanel(token, supabase, chatId, bot.id, fromId, messageId);
+    return;
+  }
+
+  if (action === 'aiogram') {
+    await answerCallbackQuery(token, query.id, '🐍 aiogram kodi tayyorlanmoqda...');
+    const { data: fullBot } = await supabase
+      .from('bots')
+      .select('id, bot_username, bot_name, start_text')
+      .eq('id', bot.id)
+      .eq('owner_tg_id', fromId)
+      .maybeSingle();
+
+    let aiEnabled = false;
+    let aiPrompt = '';
+    const { data: aiRow, error: aiErr } = await supabase
+      .from('bots')
+      .select('ai_enabled, ai_prompt')
+      .eq('id', bot.id)
+      .maybeSingle();
+    if (!aiErr && aiRow) {
+      aiEnabled = Boolean(aiRow.ai_enabled);
+      aiPrompt = String(aiRow.ai_prompt || '');
+    }
+
+    const { data: btns } = await supabase
+      .from('buttons')
+      .select('id, label, reply_text, sort_order')
+      .eq('bot_id', bot.id)
+      .order('sort_order', { ascending: true });
+
+    const miniAppUrl = `${getAppUrl()}/b/${bot.id}`;
+    const pyCode = generateAiogramBotPy({
+      botUsername: fullBot?.bot_username || bot.bot_username,
+      botName: fullBot?.bot_name || bot.bot_username,
+      startText: fullBot?.start_text || 'Assalomu alaykum!',
+      buttons: btns || [],
+      aiEnabled,
+      aiPrompt,
+      miniAppUrl,
+    });
+    const safeName = String(bot.bot_username || 'bot').replace(/[^a-zA-Z0-9_-]/g, '_');
+    await sendDocumentBuffer(
+      token,
+      chatId,
+      Buffer.from(pyCode, 'utf8'),
+      `${safeName}_aiogram_bot.py`,
+      'text/x-python',
+      `🐍 <b>@${escapeHtml(bot.bot_username)} — aiogram 3.x kodi</b>\n\nO'rnatish: <code>pip install aiogram aiohttp</code>\nToken va GROQ_API_KEY env'ga yozib <code>python ${safeName}_aiogram_bot.py</code> qilib ishga tushiring.`
+    );
     return;
   }
 
@@ -1436,6 +1490,14 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
       return true;
     }
 
+    await callTelegram(rawToken, 'setChatMenuButton', {
+      menu_button: {
+        type: 'web_app',
+        text: '📱 Ilovani ochish',
+        web_app: { url: `${appUrl}/b/${inserted.id}` },
+      },
+    }).catch(() => {});
+
     await sendBotSticker(token, chatId, 'success');
     if (isGroqConfigured()) {
       const stateSaved = await setUserState(supabase, chatId, 'awaiting_ai_setup', inserted.id);
@@ -1555,15 +1617,29 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
     await sendMessage(token, chatId, '⏳ AI botingizni sozlamoqda...');
     try {
       const cfg = await generateBotConfig(text);
-      const { error: aiUpdateErr } = await supabase
+      let { error: aiUpdateErr } = await supabase
         .from('bots')
         .update({
           start_text: cfg.start_text,
           ai_prompt: cfg.ai_prompt,
           ai_enabled: true,
+          miniapp_config: cfg.miniapp,
         })
         .eq('id', botId)
         .eq('owner_tg_id', senderId);
+
+      if (aiUpdateErr) {
+        const retry = await supabase
+          .from('bots')
+          .update({
+            start_text: cfg.start_text,
+            ai_prompt: cfg.ai_prompt,
+            ai_enabled: true,
+          })
+          .eq('id', botId)
+          .eq('owner_tg_id', senderId);
+        aiUpdateErr = retry.error;
+      }
 
       const aiColumnsReady = !aiUpdateErr;
       if (aiUpdateErr) {
@@ -1612,7 +1688,18 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
           aiColumnsReady
             ? '🤖 AI yordamchi: <b>YOQIQ</b>'
             : "⚠️ AI ustunlari bazada hali yo'q — <code>supabase_ai_migration.sql</code> ni Supabase SQL Editor'da ishga tushiring.",
-        ].join('\n')
+        ].join('\n'),
+        {
+          reply_markup: {
+            inline_keyboard: [
+              [{ text: '📱 Mini Ilovani ochish', web_app: { url: `${appUrl}/b/${botId}` } }],
+              [
+                { text: '🔄 AI bilan qayta sozlash', callback_data: `mb:aisetup:${botId}` },
+                { text: '🐍 aiogram kodi', callback_data: `mb:aiogram:${botId}` },
+              ],
+            ],
+          },
+        }
       );
       await renderBotPanel(token, supabase, chatId, botId, senderId);
     } catch (err) {

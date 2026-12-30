@@ -16,6 +16,7 @@ import {
   Clock,
   Headphones,
   Rocket,
+  Sparkles,
 } from 'lucide-react';
 import type { BotItem, BotRequestItem, UserProfile } from '../types';
 import { api, ApiError, formatFileSize, formatDateUz } from '../lib/api';
@@ -88,6 +89,7 @@ export function BotsScreen({
   // Tezkor konstruktor holati
   const [token, setToken] = useState('');
   const [startText, setStartText] = useState('Assalomu alaykum! Botimizga xush kelibsiz.');
+  const [aiDescription, setAiDescription] = useState('');
   const [submittingBot, setSubmittingBot] = useState(false);
 
   // Fayl yuborish holati
@@ -121,13 +123,26 @@ export function BotsScreen({
 
     setSubmittingBot(true);
     try {
-      const res = await api.createBot(cleanToken, startText);
+      const res = await api.createBot(cleanToken, startText, aiDescription);
       hapticSuccess();
       setToken('');
       setStartText('Assalomu alaykum! Botimizga xush kelibsiz.');
+      setAiDescription('');
       onCloseSheet();
       await onRefresh();
-      onToast('success', `@${res.bot.bot_username} muvaffaqiyatli ulandi!`);
+      if (res.ai_setup?.status === 'done') {
+        onToast(
+          'success',
+          `@${res.bot.bot_username} ulandi va AI ${res.ai_setup.buttons_count} ta tugma yaratdi!`
+        );
+      } else if (res.ai_setup?.error) {
+        onToast(
+          'success',
+          `@${res.bot.bot_username} ulandi! (AI: ${res.ai_setup.error})`
+        );
+      } else {
+        onToast('success', `@${res.bot.bot_username} muvaffaqiyatli ulandi!`);
+      }
     } catch (err) {
       hapticError();
       onToast('error', err instanceof ApiError ? err.message : 'Bot ulashda xatolik yuz berdi.');
@@ -556,19 +571,47 @@ export function BotsScreen({
                   </span>
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label htmlFor="bot-start-text" className="text-[13px] font-semibold text-[#191B24]">
-                    /start javob matni
-                  </label>
+                <div className="rounded-[16px] bg-[#EEF4FF]/90 border border-[#0050CB]/25 p-3.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="bot-ai-description"
+                      className="text-[13px] font-bold text-[#0050CB] inline-flex items-center gap-1.5"
+                    >
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>AI bilan avtomatik sozlash</span>
+                    </label>
+                    <span className="text-[10px] font-semibold text-[#424656]">ixtiyoriy</span>
+                  </div>
+                  <p className="text-[12px] text-[#424656] leading-snug">
+                    Botingiz nima haqida ekanini yozing — Groq AI <code>/start</code> matni, tugmalar va javoblarni o&apos;zi tuzadi.
+                  </p>
                   <textarea
-                    id="bot-start-text"
+                    key="bot-ai-desc-input"
+                    id="bot-ai-description"
                     rows={3}
-                    value={startText ?? ''}
-                    onChange={(e) => setStartText(e.target.value)}
-                    placeholder="Assalomu alaykum! Botimizga xush kelibsiz."
-                    className="w-full p-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
+                    value={aiDescription ?? ''}
+                    onChange={(e) => setAiDescription(e.target.value)}
+                    placeholder="Masalan: O'quv markazi boti. Ingliz tili 300 000 so'm, manzil Toshkent. Kurslar, Narxlar, Manzil tugmalari bo'lsin."
+                    maxLength={1000}
+                    className="w-full p-3 rounded-[12px] bg-white border border-[#C2C6D8]/70 text-[13px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
                   />
                 </div>
+
+                {!aiDescription.trim() && (
+                  <div className="flex flex-col gap-1.5">
+                    <label htmlFor="bot-start-text" className="text-[13px] font-semibold text-[#191B24]">
+                      /start javob matni
+                    </label>
+                    <textarea
+                      id="bot-start-text"
+                      rows={2}
+                      value={startText ?? ''}
+                      onChange={(e) => setStartText(e.target.value)}
+                      placeholder="Assalomu alaykum! Botimizga xush kelibsiz."
+                      className="w-full p-3.5 rounded-[14px] bg-white/85 border border-[#C2C6D8]/70 text-[14px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
+                    />
+                  </div>
+                )}
 
                 <button
                   type="submit"
@@ -578,12 +621,14 @@ export function BotsScreen({
                   {submittingBot ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Ulanmoqda...</span>
+                      <span>{aiDescription.trim() ? 'Ulanib, AI sozlamoqda...' : 'Ulanmoqda...'}</span>
                     </>
                   ) : (
                     <>
-                      <Plus className="w-4 h-4" />
-                      <span>Botni ishga tushirish</span>
+                      {aiDescription.trim() ? <Sparkles className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                      <span>
+                        {aiDescription.trim() ? 'AI bilan ishga tushirish' : 'Botni ishga tushirish'}
+                      </span>
                     </>
                   )}
                 </button>

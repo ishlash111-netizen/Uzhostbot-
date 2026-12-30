@@ -11,18 +11,49 @@ import {
   sendMessage,
 } from '../../lib/telegram.js';
 
-function buildInlineKeyboard(buttons) {
-  if (!buttons || buttons.length === 0) return undefined;
-  const rows = [];
-  for (let i = 0; i < buttons.length; i += 2) {
-    rows.push(
-      buttons.slice(i, i + 2).map((b) => ({
-        text: b.label,
-        callback_data: `btn:${b.id}`,
-      }))
-    );
+function getAppUrl(req) {
+  const raw = String(process.env.APP_URL || '').trim();
+  if (raw) {
+    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+    return withScheme.replace(/\/+$/, '');
   }
-  return { inline_keyboard: rows };
+  if (req?.headers) {
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+      .split(',')[0]
+      .trim();
+    const proto = String(req.headers['x-forwarded-proto'] || 'https')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const safeProto = proto === 'http' ? 'http' : 'https';
+    if (host && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host)) {
+      return `${safeProto}://${host}`;
+    }
+  }
+  return 'https://bothost-uz-app.vercel.app';
+}
+
+function buildInlineKeyboard(buttons, miniAppUrl = '') {
+  const rows = [];
+  if (miniAppUrl && /^https:\/\//i.test(miniAppUrl)) {
+    rows.push([
+      {
+        text: '📱 Mini Ilovani ochish',
+        web_app: { url: miniAppUrl },
+      },
+    ]);
+  }
+  if (buttons && buttons.length > 0) {
+    for (let i = 0; i < buttons.length; i += 2) {
+      rows.push(
+        buttons.slice(i, i + 2).map((b) => ({
+          text: b.label,
+          callback_data: `btn:${b.id}`,
+        }))
+      );
+    }
+  }
+  return rows.length > 0 ? { inline_keyboard: rows } : undefined;
 }
 
 function buildReplyKeyboard(buttons) {
@@ -171,7 +202,8 @@ export default async function handler(req, res) {
       : '';
 
     const text = String(message.text || '').trim();
-    const inlineKeyboard = buildInlineKeyboard(buttons);
+    const miniAppUrl = `${getAppUrl(req)}/b/${bot.id}`;
+    const inlineKeyboard = buildInlineKeyboard(buttons, miniAppUrl);
     const replyKeyboard = buildReplyKeyboard(buttons);
 
     if (text === '/start' || text.startsWith('/start ')) {

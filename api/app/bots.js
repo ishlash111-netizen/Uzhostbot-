@@ -2,7 +2,7 @@ import { authenticateRequest, handleCors, parseJsonBody, sendJson } from '../../
 import { decryptToken, encryptToken, generateWebhookSecret } from '../../lib/crypto.js';
 import { getEffectivePlan } from '../../lib/plans.js';
 import { generateBotConfig, isGroqConfigured } from '../../lib/groq.js';
-import { deleteWebhook, getMasterBotUsername, getMe, setWebhook } from '../../lib/telegram.js';
+import { callTelegram, deleteWebhook, getMasterBotUsername, getMe, setWebhook } from '../../lib/telegram.js';
 
 function getAppUrl() {
   const raw = String(process.env.APP_URL || 'https://bothost-uz-app.vercel.app').trim();
@@ -107,15 +107,29 @@ export default async function handler(req, res) {
         });
       }
 
-      const { error: aiUpdateErr } = await supabase
+      let { error: aiUpdateErr } = await supabase
         .from('bots')
         .update({
           start_text: cfg.start_text,
           ai_prompt: cfg.ai_prompt,
           ai_enabled: true,
+          miniapp_config: cfg.miniapp,
         })
         .eq('id', bot.id)
         .eq('owner_tg_id', owner.tg_user_id);
+
+      if (aiUpdateErr) {
+        const retry = await supabase
+          .from('bots')
+          .update({
+            start_text: cfg.start_text,
+            ai_prompt: cfg.ai_prompt,
+            ai_enabled: true,
+          })
+          .eq('id', bot.id)
+          .eq('owner_tg_id', owner.tg_user_id);
+        aiUpdateErr = retry.error;
+      }
 
       const aiColumnsReady = !aiUpdateErr;
       if (aiUpdateErr) {
@@ -151,6 +165,7 @@ export default async function handler(req, res) {
 
     const rawToken = String(body.token || '').trim();
     const startText = String(body.start_text || 'Assalomu alaykum! Botimizga xush kelibsiz.').trim().slice(0, 2000);
+    const aiDescription = String(body.ai_description || '').trim().slice(0, 1000);
 
     if (!BOT_TOKEN_REGEX.test(rawToken)) {
       return sendJson(res, 400, { error: "Bot token formati noto'g'ri. @BotFather dan olingan tokenni kiriting." });
@@ -236,11 +251,101 @@ export default async function handler(req, res) {
       });
     }
 
+    const miniAppUrl = `${getAppUrl()}/b/${insertedBot.id}`;
+    await callTelegram(rawToken, 'setChatMenuButton', {
+      menu_button: {
+        type: 'web_app',
+        text: '📱 Ilovani ochish',
+        web_app: { url: miniAppUrl },
+      },
+    }).catch(() => {});
+
+    let finalStartText = insertedBot.start_text;
+    let aiEnabled = false;
+    let aiPrompt = '';
+    let createdButtonsCount = 0;
+    let aiSetupStatus = 'skipped';
+    let aiSetupError = null;
+
+    if (aiDescription) {
+      if (!isGroqConfigured()) {
+        aiSetupStatus = 'not_configured';
+        aiSetupError = 'GROQ_API_KEY hali Vercelda sozlanmagan.';
+      } else {
+        try {
+          const cfg = await generateBotConfig(aiDescription);
+          let { error: aiUpdateErr } = await supabase
+            .from('bots')
+            .update({
+              start_text: cfg.start_text,
+              ai_prompt: cfg.ai_prompt,
+              ai_enabled: true,
+              miniapp_config: cfg.miniapp,
+            })
+            .eq('id', insertedBot.id)
+            .eq('owner_tg_id', owner.tg_user_id);
+
+          if (aiUpdateErr) {
+            const retry = await supabase
+              .from('bots')
+              .update({
+                start_text: cfg.start_text,
+                ai_prompt: cfg.ai_prompt,
+                ai_enabled: true,
+              })
+              .eq('id', insertedBot.id)
+              .eq('owner_tg_id', owner.tg_user_id);
+            aiUpdateErr = retry.error;
+          }
+
+          finalStartText = cfg.start_text;
+          aiPrompt = cfg.ai_prompt;
+
+          if (aiUpdateErr) {
+            await supabase
+              .from('bots')
+              .update({ start_text: cfg.start_text })
+              .eq('id', insertedBot.id)
+              .eq('owner_tg_id', owner.tg_user_id);
+            aiSetupStatus = 'partial';
+            aiSetupError = "AI ustunlari bazada hali yo'q (supabase_ai_migration.sql ni ishga tushiring).";
+          } else {
+            aiEnabled = true;
+            aiSetupStatus = 'done';
+          }
+
+          const allowedBtns = cfg.buttons.slice(0, effective.config.maxButtons);
+          if (allowedBtns.length > 0) {
+            const { error: btnErr } = await supabase.from('buttons').insert(
+              allowedBtns.map((b, i) => ({
+                bot_id: insertedBot.id,
+                label: b.label,
+                reply_text: b.reply_text,
+                sort_order: i,
+              }))
+            );
+            if (!btnErr) createdButtonsCount = allowedBtns.length;
+          }
+        } catch (aiErr) {
+          aiSetupStatus = 'failed';
+          aiSetupError = aiErr instanceof Error ? aiErr.message : 'AI sozlashda xatolik';
+        }
+      }
+    }
+
     return sendJson(res, 201, {
       bot: {
         ...insertedBot,
+        start_text: finalStartText,
+        ai_enabled: aiEnabled,
+        ai_prompt: aiPrompt,
         users_count: 0,
-        buttons_count: 0,
+        buttons_count: createdButtonsCount,
+      },
+      ai_setup: {
+        status: aiSetupStatus,
+        buttons_count: createdButtonsCount,
+        error: aiSetupError,
       },
     });
   }
