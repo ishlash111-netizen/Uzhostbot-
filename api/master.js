@@ -556,8 +556,8 @@ export default async function handler(req, res) {
         ],
         [
           {
-            text: '🚀 UzHosting — Ochish',
-            web_app: { url: appUrl },
+            text: '📱 Mini Ilovani ochish',
+            web_app: { url: `${appUrl}/miniapp` },
           },
         ],
       ];
@@ -1017,7 +1017,7 @@ async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, message
       [{ text: "✏️ /start matnini o'zgartirish", callback_data: `mb:start:${bot.id}` }],
       [{ text: "🔘 Tugma qo'shish", callback_data: `mb:addbtn:${bot.id}` }],
       [{ text: `🤖 AI yordamchi: ${aiStatus}`, callback_data: `mb:aitoggle:${bot.id}` }],
-      [{ text: "✨ AI bilan avtomatik sozlash", callback_data: `mb:aisetup:${bot.id}` }],
+      [{ text: "✨ AI bilan qayta sozlash", callback_data: `mb:aisetup:${bot.id}` }],
       [{ text: "🧠 AI yo'riqnomasi (prompt)", callback_data: `mb:aiprompt:${bot.id}` }],
       [
         {
@@ -1155,8 +1155,13 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
     return;
   }
 
-  if (action === 'bot') {
-    await answerCallbackQuery(token, query.id);
+  if (action === 'bot' || action === 'skip_ai') {
+    if (action === 'skip_ai') {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await answerCallbackQuery(token, query.id, "Keyinroq sozlashingiz mumkin");
+    } else {
+      await answerCallbackQuery(token, query.id);
+    }
     await renderBotPanel(token, supabase, chatId, bot.id, fromId, messageId);
     return;
   }
@@ -1431,12 +1436,37 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
       return true;
     }
 
-    await resetUserState(supabase, chatId).catch(() => {});
     await sendBotSticker(token, chatId, 'success');
+    if (isGroqConfigured()) {
+      const stateSaved = await setUserState(supabase, chatId, 'awaiting_ai_setup', inserted.id);
+      if (stateSaved) {
+        await sendMessage(
+          token,
+          chatId,
+          [
+            `✅ <b>@${escapeHtml(inserted.bot_username)} muvaffaqiyatli ulandi!</b>`,
+            '',
+            "Endi botingiz qanday bo'lishini, qanday tugmalar chiqishini va mijozlarga qanday javob berishini oddiy so'z bilan yozing.",
+            '',
+            '<i>Masalan: "Bu o\'quv markazi boti. Ingliz tili kursi 300 000 so\'m, manzil Toshkent. Kurslar, Narxlar, Manzil tugmalari bo\'lsin."</i>',
+          ].join('\n'),
+          {
+            reply_markup: {
+              inline_keyboard: [
+                [{ text: '⏭ Keyinroq sozlash', callback_data: `mb:skip_ai:${inserted.id}` }],
+              ],
+            },
+          }
+        );
+        return true;
+      }
+    }
+
+    await resetUserState(supabase, chatId).catch(() => {});
     await sendMessage(
       token,
       chatId,
-      `🎉 <b>@${escapeHtml(inserted.bot_username)} 24/7 rejimda ishga tushdi!</b>\n\nEndi uni pastdagi tugma orqali sozlashingiz yoki ✨ AI bilan avtomatik tayyorlashingiz mumkin:`,
+      `🎉 <b>@${escapeHtml(inserted.bot_username)} 24/7 rejimda ishga tushdi!</b>\n\nEndi uni pastdagi tugma orqali sozlashingiz yoki ✨ AI bilan tayyorlashingiz mumkin:`,
       {
         reply_markup: {
           inline_keyboard: [[{ text: `⚙️ @${inserted.bot_username} ni boshqarish`, callback_data: `mb:bot:${inserted.id}` }]],
@@ -1522,7 +1552,7 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
   }
 
   if (step === 'awaiting_ai_setup') {
-    await sendMessage(token, chatId, '✨ <i>Groq AI botingizni sozlamoqda, bir necha soniya kuting...</i>');
+    await sendMessage(token, chatId, '⏳ AI botingizni sozlamoqda...');
     try {
       const cfg = await generateBotConfig(text);
       const { error: aiUpdateErr } = await supabase
@@ -1564,13 +1594,21 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
 
       await resetUserState(supabase, chatId).catch(() => {});
       await sendBotSticker(token, chatId, 'success');
+      const btnSummary =
+        allowedBtns.length > 0
+          ? allowedBtns.map((b) => `• ${escapeHtml(b.label)}`).join('\n')
+          : '—';
+      const startPreview = escapeHtml(cfg.start_text.slice(0, 260)) + (cfg.start_text.length > 260 ? '…' : '');
       await sendMessage(
         token,
         chatId,
         [
           '🎉 <b>AI botingizni muvaffaqiyatli sozladi!</b>',
           '',
-          `🔘 Qo'shilgan tugmalar: <b>${allowedBtns.length} ta</b>`,
+          `👋 <b>/start matni:</b>\n${startPreview}`,
+          '',
+          `🔘 <b>Yaratilgan tugmalar (${allowedBtns.length} ta):</b>\n${btnSummary}`,
+          '',
           aiColumnsReady
             ? '🤖 AI yordamchi: <b>YOQIQ</b>'
             : "⚠️ AI ustunlari bazada hali yo'q — <code>supabase_ai_migration.sql</code> ni Supabase SQL Editor'da ishga tushiring.",

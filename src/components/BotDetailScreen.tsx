@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowLeft,
   ChevronRight,
@@ -274,8 +275,16 @@ export function BotDetailScreen({
         ai_enabled: res.ai_enabled,
         buttons_count: res.buttons_count,
       });
+      if (!isPreview) {
+        api.getButtons(bot.id).then((btnRes) => setButtons(btnRes.buttons)).catch(() => {});
+      }
       hapticSuccess();
-      onToast('success', `AI botni sozladi! ${res.buttons_count} ta tugma yaratildi.`);
+      onToast(
+        'success',
+        res.ai_columns_ready
+          ? `AI botni sozladi! ${res.buttons_count} ta tugma yaratildi.`
+          : `Tugmalar yaratildi (${res.buttons_count} ta). AI uchun SQL migratsiyani ishga tushiring.`
+      );
     } catch (err) {
       hapticError();
       onToast('error', err instanceof ApiError ? err.message : 'AI sozlashda xatolik.');
@@ -352,6 +361,59 @@ export function BotDetailScreen({
             {bot.buttons_count} tugma
           </span>
         </div>
+      </section>
+
+      {/* Inline Groq AI Auto-Setup Card */}
+      <section aria-label="AI bilan sozlash">
+        <form
+          onSubmit={handleRunAiSetup}
+          className="liquid-glass-card-featured rounded-[20px] p-4 flex flex-col gap-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-8 h-8 rounded-[10px] bg-[#0050CB] text-white inline-flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" />
+              </span>
+              <h2 className="text-[14px] font-bold text-[#191B24] truncate">
+                AI bilan sozlash (Groq)
+              </h2>
+            </div>
+            <span
+              className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                aiEnabled ? 'bg-[#D1FAE5] text-[#065F46]' : 'bg-[#ECEDFA] text-[#424656]'
+              }`}
+            >
+              {aiEnabled ? 'AI YOQIQ' : "AI O'CHIQ"}
+            </span>
+          </div>
+          <p className="text-[12px] text-[#424656] leading-relaxed">
+            Botingiz nima qilishini oddiy o&apos;zbek tilida yozing — AI <code>/start</code> matni, tugmalar va javob qoidalarini avtomatik yaratadi.
+          </p>
+          <textarea
+            rows={2}
+            value={aiDescription}
+            onChange={(e) => setAiDescription(e.target.value)}
+            placeholder="Masalan: O'quv markazi boti. Ingliz tili 300 000 so'm, manzil Toshkent..."
+            className="w-full p-3 rounded-[12px] bg-white/90 border border-[#C2C6D8]/70 text-[13px] text-[#191B24] focus:outline-none focus:ring-2 focus:ring-[#0050CB] resize-none"
+          />
+          <button
+            type="submit"
+            disabled={runningAiSetup}
+            className="w-full h-10 rounded-[12px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 mac-press"
+          >
+            {runningAiSetup ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>AI yaratmoqda...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" />
+                <span>AI bilan avtomatik yaratish</span>
+              </>
+            )}
+          </button>
+        </form>
       </section>
 
       {/* Action Cards */}
@@ -450,15 +512,16 @@ export function BotDetailScreen({
       </div>
 
       {/* Modals */}
-      {activeModal && (
-        <div
-          className="fixed inset-0 z-[70] bg-[#191B24]/40 backdrop-blur-xs flex items-end justify-center"
-          onClick={() => setActiveModal(null)}
-        >
+      {activeModal &&
+        createPortal(
           <div
-            className="w-full max-w-md bg-[#F4F8FF]/95 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-8 flex flex-col gap-4 max-h-[88vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)]"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[90] bg-[#191B24]/45 backdrop-blur-xs flex items-end justify-center mac-backdrop-enter"
+            onClick={() => setActiveModal(null)}
           >
+            <div
+              className="w-full max-w-md bg-[#F4F8FF]/98 backdrop-blur-2xl rounded-t-3xl border-t border-white px-5 pt-3 pb-[max(2rem,env(safe-area-inset-bottom))] flex flex-col gap-4 max-h-[88vh] overflow-y-auto shadow-[0_-16px_40px_rgba(0,60,180,0.16)] mac-sheet-enter"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="w-10 h-1 rounded-full bg-[#C2C6D8] mx-auto" />
             <div className="flex items-center justify-between">
               <h2 className="font-headline text-[18px] font-bold text-[#191B24]">
@@ -762,9 +825,10 @@ export function BotDetailScreen({
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

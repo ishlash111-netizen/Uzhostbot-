@@ -374,6 +374,11 @@ export function BotsScreen({
                           />
                           {active ? 'Faol' : "To'xtatilgan"}
                         </span>
+                        {bot.ai_enabled && (
+                          <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#EEF0FF] text-[#0050CB] shrink-0">
+                            AI
+                          </span>
+                        )}
                       </div>
                       <p className="text-[12px] text-[#424656] tabular-nums">
                         {bot.users_count} foydalanuvchi • {bot.buttons_count} tugma

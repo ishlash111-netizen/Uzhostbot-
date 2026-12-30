@@ -47,7 +47,11 @@ export default function App() {
   const [pathname, setPathname] = useState<string>(() =>
     typeof window !== 'undefined' ? window.location.pathname : '/'
   );
-  const [activeTab, setActiveTab] = useState<AppTab>('home');
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/miniapp')
+      ? 'services'
+      : 'home'
+  );
   const [selectedBot, setSelectedBot] = useState<BotItem | null>(null);
   const [addSheetOpen, setAddSheetOpen] = useState(false);
   const [addSheetMode, setAddSheetMode] = useState<'constructor' | 'file'>('constructor');
