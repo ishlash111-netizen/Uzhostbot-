@@ -12,12 +12,16 @@ import {
   editMessageCaption,
   editMessageText,
   escapeHtml,
+  extractUrlFromText,
+  getCustomMiniAppUrl,
   getMe,
+  normalizeMiniAppUrl,
   sendBotSticker,
   sendDocumentBuffer,
   sendMessage,
   sendPhoto,
   setWebhook,
+  syncBotMenuButton,
 } from '../lib/telegram.js';
 
 const BOT_TOKEN_REGEX = /^\d{6,14}:[A-Za-z0-9_-]{30,50}$/;
@@ -641,6 +645,125 @@ export default async function handler(req, res) {
           return sendJson(res, 200, { ok: true });
         }
       }
+
+      // Oddiy buyruq orqali Mini App qo'shish / domen ulash / o'chirish
+      const lowerText = text.toLowerCase();
+      const mentionsMiniApp = /(mini\s*app|mini\s*ilova|miniapp|web\s*app)/i.test(lowerText);
+      const isRemoveIntent = /(o['’`]chir|olib\s*tashla|kerak\s*emas|bekor|tozala|remove|delete|off)/i.test(lowerText);
+      const isAddOrSetIntent = /(qo['’`]sh|ula|qo['’`]y|o['’`]zgartir|almashtir|qil|set|add|yangila)/i.test(lowerText);
+
+      if (mentionsMiniApp && (isRemoveIntent || isAddOrSetIntent)) {
+        const { data: userBots } = await supabase
+          .from('bots')
+          .select('id, bot_username, encrypted_token')
+          .eq('owner_tg_id', senderId)
+          .order('created_at', { ascending: false });
+
+        if (!userBots || userBots.length === 0) {
+          await sendMessage(
+            token,
+            chatId,
+            "⚠️ Sizda hali ulangan bot yo'q. Avval <b>➕ Bot ulash</b> tugmasi orqali bot ulang.",
+            {
+              reply_markup: {
+                inline_keyboard: [[{ text: '➕ Bot ulash', callback_data: 'mb:connect' }]],
+              },
+            }
+          );
+          return sendJson(res, 200, { ok: true });
+        }
+
+        const cmdUrl = extractUrlFromText(text);
+        if (userBots.length === 1) {
+          const targetBot = userBots[0];
+          if (isRemoveIntent && !cmdUrl) {
+            const resRemove = await saveBotMiniAppUrl(
+              supabase,
+              targetBot.id,
+              senderId,
+              targetBot.encrypted_token,
+              ''
+            );
+            if (!resRemove.ok) {
+              await sendMessage(
+                token,
+                chatId,
+                "⚠️ Avval Supabase SQL Editor'da <code>supabase_ai_migration.sql</code> ni ishga tushiring."
+              );
+            } else {
+              await sendMessage(
+                token,
+                chatId,
+                `✅ <b>@${escapeHtml(targetBot.bot_username)}</b> dan Mini App olib tashlandi.`
+              );
+              await renderBotPanel(token, supabase, chatId, targetBot.id, senderId);
+            }
+            return sendJson(res, 200, { ok: true });
+          }
+
+          if (cmdUrl) {
+            const resSave = await saveBotMiniAppUrl(
+              supabase,
+              targetBot.id,
+              senderId,
+              targetBot.encrypted_token,
+              cmdUrl
+            );
+            if (!resSave.ok) {
+              await sendMessage(
+                token,
+                chatId,
+                "⚠️ Avval Supabase SQL Editor'da <code>supabase_ai_migration.sql</code> ni ishga tushiring."
+              );
+            } else {
+              await sendMessage(
+                token,
+                chatId,
+                `✅ <b>@${escapeHtml(targetBot.bot_username)}</b> ga Mini App ulandi!\n\n🌐 <code>${escapeHtml(cmdUrl)}</code>`,
+                {
+                  reply_markup: {
+                    inline_keyboard: [
+                      [{ text: '📱 Mini Ilovani ochish', web_app: { url: cmdUrl } }],
+                    ],
+                  },
+                }
+              );
+              await renderBotPanel(token, supabase, chatId, targetBot.id, senderId);
+            }
+            return sendJson(res, 200, { ok: true });
+          }
+
+          await setUserState(supabase, chatId, 'awaiting_miniapp_url', targetBot.id);
+          await sendMessage(
+            token,
+            chatId,
+            [
+              `🌐 <b>Mini App qo'shish — @${escapeHtml(targetBot.bot_username)}</b>`,
+              '',
+              'Saytingiz domeni yoki HTTPS havolasini yuboring:',
+              'Masalan: <code>myshop.uz</code> yoki <code>https://myshop.uz/menu</code>',
+            ].join('\n'),
+            { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'mb:cancel' }]] } }
+          );
+          return sendJson(res, 200, { ok: true });
+        }
+
+        const rows = userBots.map((b) => [
+          {
+            text: `🤖 @${b.bot_username}`,
+            callback_data: isRemoveIntent ? `mb:miniapp_off:${b.id}` : `mb:miniapp:${b.id}`,
+          },
+        ]);
+        await sendMessage(
+          token,
+          chatId,
+          isRemoveIntent
+            ? "Qaysi botdan Mini App'ni o'chiramiz?"
+            : "Qaysi botga Mini App qo'shmoqchisiz?",
+          { reply_markup: { inline_keyboard: rows } }
+        );
+        return sendJson(res, 200, { ok: true });
+      }
     }
     const hasPhoto = Boolean(message.photo && message.photo.length > 0);
     const hasDoc = Boolean(message.document && message.document.file_id);
@@ -979,17 +1102,29 @@ async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, message
     return;
   }
 
-  // AI ustunlarini xavfsiz o'qish (migratsiya hali ishlatilmagan bo'lsa ham yiqilmasin)
+  // AI va Mini App ustunlarini xavfsiz o'qish (migratsiya hali ishlatilmagan bo'lsa ham yiqilmasin)
   let aiEnabled = false;
   let aiPrompt = '';
+  let customMiniAppUrl = '';
   const { data: aiRow, error: aiErr } = await supabase
     .from('bots')
-    .select('ai_enabled, ai_prompt')
+    .select('ai_enabled, ai_prompt, miniapp_config')
     .eq('id', bot.id)
     .maybeSingle();
   if (!aiErr && aiRow) {
     aiEnabled = Boolean(aiRow.ai_enabled);
     aiPrompt = String(aiRow.ai_prompt || '');
+    customMiniAppUrl = getCustomMiniAppUrl(aiRow);
+  } else {
+    const { data: aiOnlyRow, error: aiOnlyErr } = await supabase
+      .from('bots')
+      .select('ai_enabled, ai_prompt')
+      .eq('id', bot.id)
+      .maybeSingle();
+    if (!aiOnlyErr && aiOnlyRow) {
+      aiEnabled = Boolean(aiOnlyRow.ai_enabled);
+      aiPrompt = String(aiOnlyRow.ai_prompt || '');
+    }
   }
 
   const [{ count: usersCount }, { count: buttonsCount }] = await Promise.all([
@@ -1002,6 +1137,9 @@ async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, message
   const promptPreview = aiPrompt
     ? `\n🧠 <i>AI yo'riqnoma:</i> ${escapeHtml(aiPrompt.slice(0, 80))}${aiPrompt.length > 80 ? '…' : ''}`
     : '';
+  const miniAppLine = customMiniAppUrl
+    ? `🌐 Mini App: <code>${escapeHtml(customMiniAppUrl)}</code>`
+    : `🌐 Mini App: <i>Qo'shilmagan</i>`;
 
   const text = [
     `🤖 <b>@${escapeHtml(bot.bot_username)}</b>`,
@@ -1010,14 +1148,24 @@ async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, message
     `👥 Obunachilar: <b>${usersCount || 0}</b>`,
     `🔘 Tugmalar: <b>${buttonsCount || 0}</b>`,
     `🤖 AI yordamchi: <b>${aiStatus}</b>${promptPreview}`,
+    miniAppLine,
     "",
     "👇 Boshqarish uchun amalni tanlang:",
   ].join('\n');
 
-  const miniAppUrl = `${getAppUrl()}/b/${bot.id}`;
+  const miniAppRows = customMiniAppUrl
+    ? [
+        [{ text: '📱 Mini Ilovani ochish', web_app: { url: customMiniAppUrl } }],
+        [
+          { text: "🌐 Domen o'zgartirish", callback_data: `mb:miniapp:${bot.id}` },
+          { text: "❌ Mini App o'chirish", callback_data: `mb:miniapp_off:${bot.id}` },
+        ],
+      ]
+    : [[{ text: "🌐 Mini App qo'shish", callback_data: `mb:miniapp:${bot.id}` }]];
+
   const replyMarkup = {
     inline_keyboard: [
-      [{ text: '📱 Mini Ilovani ochish', web_app: { url: miniAppUrl } }],
+      ...miniAppRows,
       [{ text: "✏️ /start matnini o'zgartirish", callback_data: `mb:start:${bot.id}` }],
       [{ text: "🔘 Tugma qo'shish", callback_data: `mb:addbtn:${bot.id}` }],
       [{ text: `🤖 AI yordamchi: ${aiStatus}`, callback_data: `mb:aitoggle:${bot.id}` }],
@@ -1040,6 +1188,48 @@ async function renderBotPanel(token, supabase, chatId, botId, ownerTgId, message
     if (edited?.ok) return;
   }
   await sendMessage(token, chatId, text, { reply_markup: replyMarkup });
+}
+
+async function saveBotMiniAppUrl(supabase, botId, ownerTgId, encryptedToken, rawUrl) {
+  const cleanUrl = rawUrl ? normalizeMiniAppUrl(rawUrl) : '';
+  if (rawUrl && !cleanUrl) {
+    return { ok: false, invalid: true };
+  }
+
+  const { data: existingMini } = await supabase
+    .from('bots')
+    .select('miniapp_config')
+    .eq('id', botId)
+    .eq('owner_tg_id', ownerTgId)
+    .maybeSingle();
+
+  const prev =
+    existingMini?.miniapp_config && typeof existingMini.miniapp_config === 'object'
+      ? existingMini.miniapp_config
+      : {};
+  const { url: _old, ...rest } = prev;
+  const nextConfig = cleanUrl ? { ...rest, url: cleanUrl } : Object.keys(rest).length > 0 ? rest : null;
+
+  const { error } = await supabase
+    .from('bots')
+    .update({ miniapp_config: nextConfig })
+    .eq('id', botId)
+    .eq('owner_tg_id', ownerTgId);
+
+  if (error) {
+    return { ok: false, error };
+  }
+
+  if (encryptedToken) {
+    try {
+      const botToken = decryptToken(encryptedToken);
+      await syncBotMenuButton(botToken, cleanUrl);
+    } catch {
+      // non-blocking menu button sync
+    }
+  }
+
+  return { ok: true, url: cleanUrl };
 }
 
 async function handleBuilderCallback(token, supabase, query, fromId, chatId, messageId, data) {
@@ -1171,6 +1361,49 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
     return;
   }
 
+  if (action === 'miniapp') {
+    await setUserState(supabase, chatId, 'awaiting_miniapp_url', bot.id);
+    await answerCallbackQuery(token, query.id);
+    await sendMessage(
+      token,
+      chatId,
+      [
+        `🌐 <b>Mini App qo'shish — @${escapeHtml(bot.bot_username)}</b>`,
+        '',
+        'O‘zingizning sayt domeni yoki HTTPS havolasini yuboring:',
+        'Masalan: <code>myshop.uz</code> yoki <code>https://myshop.uz/menu</code>',
+        '',
+        'Telegram botdagi <b>Mini Ilovani ochish</b> tugmasi va menyu tugmasi aynan shu saytni ochadi.',
+      ].join('\n'),
+      {
+        reply_markup: {
+          inline_keyboard: [
+            [{ text: "❌ Mini App'ni o'chirish", callback_data: `mb:miniapp_off:${bot.id}` }],
+            [{ text: '◀️ Bekor qilish', callback_data: 'mb:cancel' }],
+          ],
+        },
+      }
+    );
+    return;
+  }
+
+  if (action === 'miniapp_off') {
+    await resetUserState(supabase, chatId).catch(() => {});
+    const resRemove = await saveBotMiniAppUrl(supabase, bot.id, fromId, bot.encrypted_token, '');
+    if (!resRemove.ok) {
+      await answerCallbackQuery(
+        token,
+        query.id,
+        '⚠️ Avval supabase_ai_migration.sql ni ishga tushiring',
+        true
+      );
+      return;
+    }
+    await answerCallbackQuery(token, query.id, "✅ Mini App o'chirildi");
+    await renderBotPanel(token, supabase, chatId, bot.id, fromId, messageId);
+    return;
+  }
+
   if (action === 'aiogram') {
     await answerCallbackQuery(token, query.id, '🐍 aiogram kodi tayyorlanmoqda...');
     const { data: fullBot } = await supabase
@@ -1182,14 +1415,16 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
 
     let aiEnabled = false;
     let aiPrompt = '';
+    let customMiniAppUrl = '';
     const { data: aiRow, error: aiErr } = await supabase
       .from('bots')
-      .select('ai_enabled, ai_prompt')
+      .select('ai_enabled, ai_prompt, miniapp_config')
       .eq('id', bot.id)
       .maybeSingle();
     if (!aiErr && aiRow) {
       aiEnabled = Boolean(aiRow.ai_enabled);
       aiPrompt = String(aiRow.ai_prompt || '');
+      customMiniAppUrl = getCustomMiniAppUrl(aiRow);
     }
 
     const { data: btns } = await supabase
@@ -1198,7 +1433,6 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
       .eq('bot_id', bot.id)
       .order('sort_order', { ascending: true });
 
-    const miniAppUrl = `${getAppUrl()}/b/${bot.id}`;
     const pyCode = generateAiogramBotPy({
       botUsername: fullBot?.bot_username || bot.bot_username,
       botName: fullBot?.bot_name || bot.bot_username,
@@ -1206,7 +1440,7 @@ async function handleBuilderCallback(token, supabase, query, fromId, chatId, mes
       buttons: btns || [],
       aiEnabled,
       aiPrompt,
-      miniAppUrl,
+      miniAppUrl: customMiniAppUrl,
     });
     const safeName = String(bot.bot_username || 'bot').replace(/[^a-zA-Z0-9_-]/g, '_');
     await sendDocumentBuffer(
@@ -1490,14 +1724,7 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
       return true;
     }
 
-    await callTelegram(rawToken, 'setChatMenuButton', {
-      menu_button: {
-        type: 'web_app',
-        text: '📱 Ilovani ochish',
-        web_app: { url: `${appUrl}/b/${inserted.id}` },
-      },
-    }).catch(() => {});
-
+    // Mini App endi avtomatik ulanmaydi — faqat bot egasi o'zi domen/URL bersa ulanadi.
     await sendBotSticker(token, chatId, 'success');
     if (isGroqConfigured()) {
       const stateSaved = await setUserState(supabase, chatId, 'awaiting_ai_setup', inserted.id);
@@ -1613,17 +1840,95 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
     return true;
   }
 
+  if (step === 'awaiting_miniapp_url') {
+    const cleanUrl = normalizeMiniAppUrl(text);
+    if (!cleanUrl) {
+      await sendMessage(
+        token,
+        chatId,
+        "⚠️ To'g'ri domen yoki HTTPS havola yuboring.\n\nMasalan: <code>myshop.uz</code> yoki <code>https://myshop.uz/menu</code>",
+        { reply_markup: { inline_keyboard: [[{ text: '❌ Bekor qilish', callback_data: 'mb:cancel' }]] } }
+      );
+      return true;
+    }
+
+    const { data: targetBot } = await supabase
+      .from('bots')
+      .select('id, bot_username, encrypted_token')
+      .eq('id', botId)
+      .eq('owner_tg_id', senderId)
+      .maybeSingle();
+
+    if (!targetBot) {
+      await resetUserState(supabase, chatId).catch(() => {});
+      await sendMessage(token, chatId, '⚠️ Bot topilmadi.');
+      return true;
+    }
+
+    const saved = await saveBotMiniAppUrl(
+      supabase,
+      targetBot.id,
+      senderId,
+      targetBot.encrypted_token,
+      cleanUrl
+    );
+    await resetUserState(supabase, chatId).catch(() => {});
+
+    if (!saved.ok) {
+      await sendMessage(
+        token,
+        chatId,
+        "⚠️ Avval Supabase SQL Editor'da <code>supabase_ai_migration.sql</code> ni ishga tushiring."
+      );
+      return true;
+    }
+
+    await sendMessage(
+      token,
+      chatId,
+      [
+        `✅ <b>@${escapeHtml(targetBot.bot_username)}</b> ga Mini App muvaffaqiyatli ulandi!`,
+        '',
+        `🌐 Manzil: <code>${escapeHtml(cleanUrl)}</code>`,
+        '',
+        "Endi botda <b>/start</b> bosilganda va menyu tugmasida aynan shu saytingiz ochiladi.",
+      ].join('\n'),
+      {
+        reply_markup: {
+          inline_keyboard: [[{ text: '📱 Mini Ilovani ochish', web_app: { url: cleanUrl } }]],
+        },
+      }
+    );
+    await renderBotPanel(token, supabase, chatId, targetBot.id, senderId);
+    return true;
+  }
+
   if (step === 'awaiting_ai_setup') {
     await sendMessage(token, chatId, '⏳ AI botingizni sozlamoqda...');
     try {
       const cfg = await generateBotConfig(text);
+
+      // Faqat egasi buyruq bilan domen/URL yuborgan bo'lsa Mini App ulaymiz!
+      const { data: currentBot } = await supabase
+        .from('bots')
+        .select('miniapp_config, encrypted_token')
+        .eq('id', botId)
+        .eq('owner_tg_id', senderId)
+        .maybeSingle();
+      const existingUrl = getCustomMiniAppUrl(currentBot);
+      const explicitUrl = /(mini\s*app|mini\s*ilova|miniapp|web\s*app|domen|sayt)/i.test(text)
+        ? extractUrlFromText(text)
+        : '';
+      const finalMiniAppUrl = explicitUrl || existingUrl;
+      const nextMiniApp = finalMiniAppUrl ? { ...cfg.miniapp, url: finalMiniAppUrl } : cfg.miniapp;
+
       let { error: aiUpdateErr } = await supabase
         .from('bots')
         .update({
           start_text: cfg.start_text,
           ai_prompt: cfg.ai_prompt,
           ai_enabled: true,
-          miniapp_config: cfg.miniapp,
+          miniapp_config: nextMiniApp,
         })
         .eq('id', botId)
         .eq('owner_tg_id', senderId);
@@ -1654,6 +1959,14 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
         }
       }
 
+      if (aiColumnsReady && explicitUrl && currentBot?.encrypted_token) {
+        try {
+          await syncBotMenuButton(decryptToken(currentBot.encrypted_token), explicitUrl);
+        } catch {
+          // non-blocking
+        }
+      }
+
       const effective = getEffectivePlan(owner);
       const allowedBtns = cfg.buttons.slice(0, effective.config.maxButtons);
       if (allowedBtns.length > 0) {
@@ -1675,6 +1988,14 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
           ? allowedBtns.map((b) => `• ${escapeHtml(b.label)}`).join('\n')
           : '—';
       const startPreview = escapeHtml(cfg.start_text.slice(0, 260)) + (cfg.start_text.length > 260 ? '…' : '');
+      const summaryRows = [];
+      if (finalMiniAppUrl) {
+        summaryRows.push([{ text: '📱 Mini Ilovani ochish', web_app: { url: finalMiniAppUrl } }]);
+      }
+      summaryRows.push([
+        { text: '🔄 AI bilan qayta sozlash', callback_data: `mb:aisetup:${botId}` },
+        { text: '🐍 aiogram kodi', callback_data: `mb:aiogram:${botId}` },
+      ]);
       await sendMessage(
         token,
         chatId,
@@ -1684,21 +2005,16 @@ async function handleStatefulMessage(token, supabase, owner, senderId, chatId, t
           `👋 <b>/start matni:</b>\n${startPreview}`,
           '',
           `🔘 <b>Yaratilgan tugmalar (${allowedBtns.length} ta):</b>\n${btnSummary}`,
+          finalMiniAppUrl ? `\n🌐 Mini App: <code>${escapeHtml(finalMiniAppUrl)}</code>` : null,
           '',
           aiColumnsReady
             ? '🤖 AI yordamchi: <b>YOQIQ</b>'
             : "⚠️ AI ustunlari bazada hali yo'q — <code>supabase_ai_migration.sql</code> ni Supabase SQL Editor'da ishga tushiring.",
-        ].join('\n'),
+        ]
+          .filter((line) => line !== null)
+          .join('\n'),
         {
-          reply_markup: {
-            inline_keyboard: [
-              [{ text: '📱 Mini Ilovani ochish', web_app: { url: `${appUrl}/b/${botId}` } }],
-              [
-                { text: '🔄 AI bilan qayta sozlash', callback_data: `mb:aisetup:${botId}` },
-                { text: '🐍 aiogram kodi', callback_data: `mb:aiogram:${botId}` },
-              ],
-            ],
-          },
+          reply_markup: { inline_keyboard: summaryRows },
         }
       );
       await renderBotPanel(token, supabase, chatId, botId, senderId);

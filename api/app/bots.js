@@ -5,13 +5,15 @@ import { generateBotConfig, isGroqConfigured } from '../../lib/groq.js';
 import { generateAiogramBotPy } from '../../lib/aiogramGen.js';
 import { getSupabase } from '../../lib/supabase.js';
 import {
-  callTelegram,
   deleteWebhook,
   escapeHtml,
+  getCustomMiniAppUrl,
   getMasterBotUsername,
   getMe,
+  normalizeMiniAppUrl,
   sendMasterMessage,
   setWebhook,
+  syncBotMenuButton,
 } from '../../lib/telegram.js';
 
 function getAppUrl(req) {
@@ -178,7 +180,7 @@ export default async function handler(req, res) {
 
     let { data: bot, error } = await supabase
       .from('bots')
-      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt')
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, miniapp_config')
       .eq('id', botId)
       .eq('owner_tg_id', owner.tg_user_id)
       .maybeSingle();
@@ -190,7 +192,9 @@ export default async function handler(req, res) {
         .eq('id', botId)
         .eq('owner_tg_id', owner.tg_user_id)
         .maybeSingle();
-      bot = fallback.data ? { ...fallback.data, ai_enabled: false, ai_prompt: '' } : null;
+      bot = fallback.data
+        ? { ...fallback.data, ai_enabled: false, ai_prompt: '', miniapp_config: null }
+        : null;
     }
 
     if (!bot) {
@@ -203,7 +207,7 @@ export default async function handler(req, res) {
       .eq('bot_id', bot.id)
       .order('sort_order', { ascending: true });
 
-    const miniAppUrl = `${getAppUrl(req)}/b/${bot.id}`;
+    const miniAppUrl = getCustomMiniAppUrl(bot);
     const code = generateAiogramBotPy({
       botUsername: bot.bot_username,
       botName: bot.bot_name,
@@ -226,7 +230,7 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     let { data: bots, error } = await supabase
       .from('bots')
-      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, is_active, created_at')
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, miniapp_config, is_active, created_at')
       .eq('owner_tg_id', owner.tg_user_id)
       .order('created_at', { ascending: false });
 
@@ -239,7 +243,12 @@ export default async function handler(req, res) {
       if (fallback.error) {
         return sendJson(res, 500, { error: "Botlar ro'yxatini olishda xatolik" });
       }
-      bots = (fallback.data || []).map((b) => ({ ...b, ai_enabled: false, ai_prompt: '' }));
+      bots = (fallback.data || []).map((b) => ({
+        ...b,
+        ai_enabled: false,
+        ai_prompt: '',
+        miniapp_config: null,
+      }));
     }
 
     const enriched = await Promise.all(
@@ -258,6 +267,7 @@ export default async function handler(req, res) {
           ...bot,
           ai_enabled: Boolean(bot.ai_enabled),
           ai_prompt: String(bot.ai_prompt || ''),
+          miniapp_url: getCustomMiniAppUrl(bot),
           users_count: usersCount || 0,
           buttons_count: buttonsCount || 0,
         };
@@ -310,13 +320,22 @@ export default async function handler(req, res) {
         });
       }
 
+      // Preserve any custom Mini App URL the owner already attached
+      const { data: existingMini } = await supabase
+        .from('bots')
+        .select('miniapp_config')
+        .eq('id', bot.id)
+        .maybeSingle();
+      const preservedUrl = getCustomMiniAppUrl(existingMini);
+      const nextMiniApp = preservedUrl ? { ...cfg.miniapp, url: preservedUrl } : cfg.miniapp;
+
       let { error: aiUpdateErr } = await supabase
         .from('bots')
         .update({
           start_text: cfg.start_text,
           ai_prompt: cfg.ai_prompt,
           ai_enabled: true,
-          miniapp_config: cfg.miniapp,
+          miniapp_config: nextMiniApp,
         })
         .eq('id', bot.id)
         .eq('owner_tg_id', owner.tg_user_id);
@@ -454,14 +473,8 @@ export default async function handler(req, res) {
       });
     }
 
-    const miniAppUrl = `${getAppUrl()}/b/${insertedBot.id}`;
-    await callTelegram(rawToken, 'setChatMenuButton', {
-      menu_button: {
-        type: 'web_app',
-        text: '📱 Ilovani ochish',
-        web_app: { url: miniAppUrl },
-      },
-    }).catch(() => {});
+    // Mini App endi avtomatik ulanmaydi — faqat bot egasi o'zi domen/URL qo'shsa yoqiladi.
+
 
     let finalStartText = insertedBot.start_text;
     let aiEnabled = false;
@@ -581,6 +594,45 @@ export default async function handler(req, res) {
       updates.ai_prompt = body.ai_prompt.trim().slice(0, 2500);
     }
 
+    let menuButtonUrlToSync = null;
+    if (typeof body.miniapp_url === 'string') {
+      const rawMiniUrl = body.miniapp_url.trim();
+      if (!rawMiniUrl) {
+        const { data: existingMini } = await supabase
+          .from('bots')
+          .select('miniapp_config')
+          .eq('id', botId)
+          .eq('owner_tg_id', owner.tg_user_id)
+          .maybeSingle();
+        const prev =
+          existingMini?.miniapp_config && typeof existingMini.miniapp_config === 'object'
+            ? existingMini.miniapp_config
+            : {};
+        const { url: _removed, ...rest } = prev;
+        updates.miniapp_config = Object.keys(rest).length > 0 ? rest : null;
+        menuButtonUrlToSync = '';
+      } else {
+        const cleanUrl = normalizeMiniAppUrl(rawMiniUrl);
+        if (!cleanUrl) {
+          return sendJson(res, 400, {
+            error: "Mini App uchun to'g'ri domen yoki HTTPS havola kiriting (masalan: myshop.uz yoki https://myshop.uz).",
+          });
+        }
+        const { data: existingMini } = await supabase
+          .from('bots')
+          .select('miniapp_config')
+          .eq('id', botId)
+          .eq('owner_tg_id', owner.tg_user_id)
+          .maybeSingle();
+        const prev =
+          existingMini?.miniapp_config && typeof existingMini.miniapp_config === 'object'
+            ? existingMini.miniapp_config
+            : {};
+        updates.miniapp_config = { ...prev, url: cleanUrl };
+        menuButtonUrlToSync = cleanUrl;
+      }
+    }
+
     if (Object.keys(updates).length === 0) {
       return sendJson(res, 400, { error: "Yangilanadigan ma'lumot yo'q" });
     }
@@ -590,11 +642,15 @@ export default async function handler(req, res) {
       .update(updates)
       .eq('id', botId)
       .eq('owner_tg_id', owner.tg_user_id)
-      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, is_active, created_at')
+      .select('id, owner_tg_id, bot_username, bot_name, start_text, ai_enabled, ai_prompt, miniapp_config, encrypted_token, is_active, created_at')
       .maybeSingle();
 
     if (error) {
-      if (updates.ai_enabled !== undefined || updates.ai_prompt !== undefined) {
+      if (
+        updates.ai_enabled !== undefined ||
+        updates.ai_prompt !== undefined ||
+        updates.miniapp_config !== undefined
+      ) {
         return sendJson(res, 400, {
           error: "Avval Supabase SQL Editor'da supabase_ai_migration.sql ni ishga tushiring.",
         });
@@ -606,11 +662,22 @@ export default async function handler(req, res) {
       return sendJson(res, 404, { error: 'Bot topilmadi' });
     }
 
+    if (menuButtonUrlToSync !== null && updated.encrypted_token) {
+      try {
+        const rawToken = decryptToken(updated.encrypted_token);
+        await syncBotMenuButton(rawToken, menuButtonUrlToSync);
+      } catch {
+        // non-blocking menu button sync
+      }
+    }
+
+    const { encrypted_token: _secret, ...safeUpdated } = updated;
     return sendJson(res, 200, {
       bot: {
-        ...updated,
-        ai_enabled: Boolean(updated.ai_enabled),
-        ai_prompt: String(updated.ai_prompt || ''),
+        ...safeUpdated,
+        ai_enabled: Boolean(safeUpdated.ai_enabled),
+        ai_prompt: String(safeUpdated.ai_prompt || ''),
+        miniapp_url: getCustomMiniAppUrl(safeUpdated),
       },
     });
   }

@@ -75,7 +75,13 @@ export const api = {
 
   updateBot: (
     id: string,
-    updates: { start_text?: string; is_active?: boolean; ai_enabled?: boolean; ai_prompt?: string }
+    updates: {
+      start_text?: string;
+      is_active?: boolean;
+      ai_enabled?: boolean;
+      ai_prompt?: string;
+      miniapp_url?: string;
+    }
   ) =>
     requestJson<{ bot: BotItem }>('/api/app/bots', {
       method: 'PATCH',

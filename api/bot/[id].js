@@ -6,32 +6,11 @@ import { askGroq } from '../../lib/groq.js';
 import {
   answerCallbackQuery,
   escapeHtml,
+  getCustomMiniAppUrl,
   getMasterBotUsername,
   sendMasterMessage,
   sendMessage,
 } from '../../lib/telegram.js';
-
-function getAppUrl(req) {
-  const raw = String(process.env.APP_URL || '').trim();
-  if (raw) {
-    const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
-    return withScheme.replace(/\/+$/, '');
-  }
-  if (req?.headers) {
-    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-      .split(',')[0]
-      .trim();
-    const proto = String(req.headers['x-forwarded-proto'] || 'https')
-      .split(',')[0]
-      .trim()
-      .toLowerCase();
-    const safeProto = proto === 'http' ? 'http' : 'https';
-    if (host && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(host)) {
-      return `${safeProto}://${host}`;
-    }
-  }
-  return 'https://bothost-uz-app.vercel.app';
-}
 
 function buildInlineKeyboard(buttons, miniAppUrl = '') {
   const rows = [];
@@ -202,7 +181,7 @@ export default async function handler(req, res) {
       : '';
 
     const text = String(message.text || '').trim();
-    const miniAppUrl = `${getAppUrl(req)}/b/${bot.id}`;
+    const miniAppUrl = getCustomMiniAppUrl(bot);
     const inlineKeyboard = buildInlineKeyboard(buttons, miniAppUrl);
     const replyKeyboard = buildReplyKeyboard(buttons);
 

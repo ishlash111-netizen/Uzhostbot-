@@ -18,6 +18,7 @@ declare global {
         setBackgroundColor?: (color: string) => void;
         requestContact?: (callback: (sent: boolean) => void) => void;
         openTelegramLink?: (url: string) => void;
+        openLink?: (url: string, options?: { try_instant_view?: boolean }) => void;
         HapticFeedback?: {
           impactOccurred: (style: 'light' | 'medium' | 'heavy') => void;
           notificationOccurred: (type: 'error' | 'success' | 'warning') => void;

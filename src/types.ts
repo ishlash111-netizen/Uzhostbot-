@@ -34,6 +34,7 @@ export interface BotItem {
   start_text: string;
   ai_enabled?: boolean;
   ai_prompt?: string;
+  miniapp_url?: string;
   is_active: boolean;
   created_at: string;
   users_count: number;

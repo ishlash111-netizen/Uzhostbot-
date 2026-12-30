@@ -18,7 +18,7 @@ import {
   Sparkles,
   Brain,
   Download,
-  Smartphone,
+  Globe,
 } from 'lucide-react';
 import type { BotButton, BotItem, UserProfile } from '../types';
 import { api, ApiError } from '../lib/api';
@@ -41,7 +41,7 @@ interface BotDetailScreenProps {
   onToast: (type: 'success' | 'error', text: string) => void;
 }
 
-type ModalType = null | 'start' | 'buttons' | 'broadcast' | 'ai' | 'delete';
+type ModalType = null | 'start' | 'buttons' | 'broadcast' | 'ai' | 'miniapp' | 'delete';
 
 export function BotDetailScreen({
   bot,
@@ -84,14 +84,66 @@ export function BotDetailScreen({
   const [runningAiSetup, setRunningAiSetup] = useState(false);
   const [downloadingPy, setDownloadingPy] = useState(false);
 
+  // Custom Mini App URL
+  const [miniAppUrl, setMiniAppUrl] = useState(bot.miniapp_url ?? '');
+  const [savingMiniApp, setSavingMiniApp] = useState(false);
+
+  useEffect(() => {
+    setMiniAppUrl(bot.miniapp_url ?? '');
+  }, [bot.id, bot.miniapp_url]);
+
   const handleOpenBotMiniApp = () => {
     hapticLight();
-    const url = `${window.location.origin}/b/${bot.id}`;
+    const saved = (bot.miniapp_url || '').trim();
+    if (!saved) {
+      setActiveModal('miniapp');
+      return;
+    }
     const tg = getTelegramWebApp();
-    if (tg?.openTelegramLink && /^https:\/\/t\.me\//i.test(url)) {
-      tg.openTelegramLink(url);
+    if (tg?.openLink) {
+      tg.openLink(saved);
     } else {
-      window.location.href = url;
+      window.location.href = saved;
+    }
+  };
+
+  const handleSaveMiniApp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = miniAppUrl.trim();
+    if (!raw) {
+      onToast('error', "Sayt domeni yoki HTTPS havolani kiriting.");
+      return;
+    }
+    setSavingMiniApp(true);
+    try {
+      const res = await api.updateBot(bot.id, { miniapp_url: raw });
+      hapticSuccess();
+      const updatedUrl = res.bot.miniapp_url || '';
+      setMiniAppUrl(updatedUrl);
+      onBotUpdated({ ...bot, ...res.bot, miniapp_url: updatedUrl });
+      onToast('success', "Mini App domeni saqlandi!");
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : "Mini App saqlanmadi.");
+    } finally {
+      setSavingMiniApp(false);
+    }
+  };
+
+  const handleRemoveMiniApp = async () => {
+    setSavingMiniApp(true);
+    try {
+      const res = await api.updateBot(bot.id, { miniapp_url: '' });
+      hapticSuccess();
+      setMiniAppUrl('');
+      onBotUpdated({ ...bot, ...res.bot, miniapp_url: '' });
+      onToast('success', "Mini App botdan olib tashlandi.");
+      setActiveModal(null);
+    } catch (err) {
+      hapticError();
+      onToast('error', err instanceof ApiError ? err.message : "O'chirib bo'lmadi.");
+    } finally {
+      setSavingMiniApp(false);
     }
   };
 
@@ -475,11 +527,14 @@ export function BotDetailScreen({
       <section className="grid grid-cols-2 gap-3" aria-label="Mini ilova va aiogram kodi">
         <button
           type="button"
-          onClick={handleOpenBotMiniApp}
+          onClick={() => {
+            hapticLight();
+            setActiveModal('miniapp');
+          }}
           className="h-11 px-3 rounded-[16px] liquid-glass-card text-[#0050CB] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 mac-press"
         >
-          <Smartphone className="w-4 h-4 shrink-0" />
-          <span className="truncate">Mini Ilovani ochish</span>
+          <Globe className="w-4 h-4 shrink-0" />
+          <span className="truncate">{bot.miniapp_url ? 'Mini App sozlash' : "Mini App qo'shish"}</span>
         </button>
         <button
           type="button"
@@ -609,6 +664,7 @@ export function BotDetailScreen({
                 {activeModal === 'buttons' && 'Tugmalar boshqaruvi'}
                 {activeModal === 'broadcast' && 'Rassilka yuborish'}
                 {activeModal === 'ai' && 'AI Yordamchi va Avto-sozlash'}
+                {activeModal === 'miniapp' && 'Mini App (sayt / domen)'}
                 {activeModal === 'delete' && "Botni o'chirish"}
               </h2>
               <button
@@ -878,6 +934,57 @@ export function BotDetailScreen({
                   </button>
                 </div>
               </div>
+            )}
+
+            {activeModal === 'miniapp' && (
+              <form onSubmit={handleSaveMiniApp} className="flex flex-col gap-4">
+                <p className="text-[13px] text-[#424656] leading-relaxed">
+                  Bot avtomatik Mini App qo&apos;shmaydi. O&apos;zingizning sayt domeni yoki HTTPS havolasini kiriting — botdagi <strong>Mini Ilovani ochish</strong> va menyu tugmasi aynan shu saytni ochadi.
+                </p>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="bot-miniapp-url" className="text-[13px] font-semibold text-[#191B24]">
+                    Sayt domeni yoki HTTPS havola
+                  </label>
+                  <input
+                    id="bot-miniapp-url"
+                    type="text"
+                    value={miniAppUrl}
+                    onChange={(e) => setMiniAppUrl(e.target.value)}
+                    placeholder="myshop.uz yoki https://myshop.uz/menu"
+                    autoComplete="off"
+                    className="w-full h-11 px-3.5 rounded-[14px] bg-white/90 border border-[#C2C6D8]/70 font-mono text-[13px] text-[#191B24] placeholder:text-[#727687] focus:outline-none focus:ring-2 focus:ring-[#0050CB]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingMiniApp}
+                  className="w-full h-11 rounded-[14px] bg-[#0050CB] hover:bg-[#0066FF] disabled:opacity-60 text-white text-[14px] font-semibold inline-flex items-center justify-center gap-2"
+                >
+                  {savingMiniApp && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>Saqlash va ulash</span>
+                </button>
+                {bot.miniapp_url && (
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={handleOpenBotMiniApp}
+                      className="h-10 rounded-[12px] bg-white border border-[#C2C6D8]/70 text-[#0050CB] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      <span>Ochish</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingMiniApp}
+                      onClick={handleRemoveMiniApp}
+                      className="h-10 rounded-[12px] bg-[#FFDAD6] text-[#93000A] text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      <span>O&apos;chirish</span>
+                    </button>
+                  </div>
+                )}
+              </form>
             )}
 
             {activeModal === 'delete' && (
