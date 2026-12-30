@@ -61,7 +61,7 @@ export function BotMiniAppView({ botId }: { botId: string }) {
       setName([tgUser.first_name, tgUser.last_name].filter(Boolean).join(' '));
     }
 
-    fetch(`/api/bot-miniapp?id=${encodeURIComponent(botId)}`)
+    fetch(`/api/app/bots?action=miniapp&id=${encodeURIComponent(botId)}`)
       .then(async (res) => {
         const json = await res.json();
         if (!res.ok) throw new Error(json?.error || "Mini ilovani yuklab bo'lmadi");
@@ -88,7 +88,7 @@ export function BotMiniAppView({ botId }: { botId: string }) {
     }
     setSending(true);
     try {
-      const res = await fetch('/api/bot-miniapp', {
+      const res = await fetch('/api/app/bots?action=miniapp', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

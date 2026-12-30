@@ -103,7 +103,7 @@ export function BotDetailScreen({
     hapticLight();
     setDownloadingPy(true);
     try {
-      const res = await fetch(`/api/app/export-aiogram?bot_id=${encodeURIComponent(bot.id)}`, {
+      const res = await fetch(`/api/app/bots?action=export_aiogram&bot_id=${encodeURIComponent(bot.id)}`, {
         headers: { 'X-Telegram-Init-Data': getInitData() },
       });
       if (!res.ok) {

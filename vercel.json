@@ -4,6 +4,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/bot-miniapp",
+      "destination": "/api/app/bots?action=miniapp"
+    },
+    {
+      "source": "/api/app/export-aiogram",
+      "destination": "/api/app/bots?action=export_aiogram"
+    },
+    {
       "source": "/((?!api/|assets/|.*\\..*).*)",
       "destination": "/index.html"
     }
